@@ -5,7 +5,7 @@
 set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends build-essential pkg-config libxkbcommon-dev \
+apt-get install -y --no-install-recommends build-essential pkg-config cmake libxkbcommon-dev \
     fontconfig fonts-dejavu-core ca-certificates curl git dpkg-dev
 if ! command -v cargo >/dev/null 2>&1; then
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal

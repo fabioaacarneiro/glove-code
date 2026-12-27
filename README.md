@@ -33,7 +33,7 @@ cargo test --release
 sh packaging/deb.sh            # pacotes/glove-code_<version>_amd64.deb
 ```
 
-Needs Rust 1.89 or newer and the `libxkbcommon-dev` headers.
+Needs Rust 1.89 or newer cmake and the `libxkbcommon-dev` headers.
 
 ## Translations
 
