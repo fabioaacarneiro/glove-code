@@ -1,0 +1,1656 @@
+# Glove Code — tradução para o inglês (os textos da glove-ui ficam no repositório dela).
+# A chave (msgid) é o texto em português que está no código.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+msgid "Mover para a Lixeira"
+msgstr "Move to Trash"
+
+msgid "Copiar"
+msgstr "Copy"
+
+msgid "Nome"
+msgstr "Name"
+
+msgid "Tipo"
+msgstr "Kind"
+
+msgid "Colar"
+msgstr "Paste"
+
+msgid "Limpar"
+msgstr "Clean Up"
+
+msgid "Selecionar Tudo"
+msgstr "Select All"
+
+msgid "Visualizar"
+msgstr "View"
+
+msgid "Ir"
+msgstr "Go"
+
+msgid "Outros"
+msgstr "Other"
+
+msgid "Mostrar no Arquivos"
+msgstr "Show in Files"
+
+msgid "Erro"
+msgstr "Error"
+
+msgid "principal"
+msgstr "main"
+
+msgid "Mudar"
+msgstr "Change"
+
+msgid "Padrão"
+msgstr "Standard"
+
+msgid "Comando"
+msgstr "Command"
+
+msgid "Buscar"
+msgstr "Search"
+
+msgid "Testar"
+msgstr "Test"
+
+msgid "Voltar"
+msgstr "Back"
+
+msgid "Nunca"
+msgstr "Never"
+
+msgid "Remover"
+msgstr "Remove"
+
+msgid "Fonte"
+msgstr "Font"
+
+msgid "{} pt"
+msgstr "{} pt"
+
+msgid "Parar"
+msgstr "Stop"
+
+msgid "Substituir"
+msgstr "Replace"
+
+msgid "Recortar"
+msgstr "Cut"
+
+msgid "Avançar"
+msgstr "Forward"
+
+msgid "Barra Lateral"
+msgstr "Sidebar"
+
+msgid "item"
+msgstr "item"
+
+msgid "Copiado."
+msgstr "Copied."
+
+msgid "Enviar"
+msgstr "Send"
+
+msgid "Fechar"
+msgstr "Close"
+
+msgid "Desfazer"
+msgstr "Undo"
+
+msgid "Refazer"
+msgstr "Redo"
+
+msgid "Modelo"
+msgstr "Model"
+
+msgid "Atualizar"
+msgstr "Refresh"
+
+msgid "Instalar"
+msgstr "Install"
+
+msgid "Não deu para instalar: {}"
+msgstr "Couldn’t install: {}"
+
+msgid "Instalando…"
+msgstr "Installing…"
+
+msgid "Conectada"
+msgstr "Connected"
+
+msgid "Sim"
+msgstr "Yes"
+
+msgid "Não"
+msgstr "No"
+
+msgid "Reiniciar"
+msgstr "Restart"
+
+msgid "Sair"
+msgstr "Quit"
+
+msgid "Instalando {}…"
+msgstr "Installing {}…"
+
+msgid "arquivo"
+msgstr "file"
+
+msgid "Inserir"
+msgstr "Insert"
+
+msgid "Marcadores"
+msgstr "Bullets"
+
+msgid "Tamanho Normal"
+msgstr "Normal Size"
+
+msgid "Título"
+msgstr "Title"
+
+msgid "rodando"
+msgstr "running"
+
+msgid "Cancelado."
+msgstr "Cancelled."
+
+msgid "Aviso"
+msgstr "Warning"
+
+msgid "Cancelar"
+msgstr "Cancel"
+
+msgid "Glove"
+msgstr "Glove"
+
+msgid "Texto Simples"
+msgstr "Plain Text"
+
+msgid "Ajuda"
+msgstr "Help"
+
+msgid "Permitir"
+msgstr "Allow"
+
+msgid "Próximo Marcador"
+msgstr "Next Bookmark"
+
+msgid "Abrir no Navegador"
+msgstr "Open in Browser"
+
+msgid "Executar"
+msgstr "Run"
+
+msgid "claro"
+msgstr "light"
+
+msgid "escuro"
+msgstr "dark"
+
+msgid "Salvar"
+msgstr "Save"
+
+msgid "Linguagens"
+msgstr "Languages"
+
+msgid "Não instalado"
+msgstr "Not installed"
+
+msgid "Atalho"
+msgstr "Launcher"
+
+msgid " ({} escolhidos)"
+msgstr " ({} selected)"
+
+msgid "-d precisa de dois arquivos"
+msgstr "-d needs two files"
+
+msgid "ARQUIVOS"
+msgstr "FILES"
+
+msgid "Aba Anterior"
+msgstr "Previous Tab"
+
+msgid "Abrir Arquivo…"
+msgstr "Open File…"
+
+msgid "Abrir Pasta…"
+msgstr "Open Folder…"
+
+msgid "Abrir no Terminal"
+msgstr "Open in Terminal"
+
+msgid "Abrir o keymap.json"
+msgstr "Open keymap.json"
+
+msgid "Abrir o settings.json"
+msgstr "Open settings.json"
+
+msgid "Ajuda do Glove Code"
+msgstr "Glove Code Help"
+
+msgid "Altura da linha"
+msgstr "Line height"
+
+msgid "Ao trocar de aba ou de janela"
+msgstr "When switching tabs or windows"
+
+msgid "Apagar a Linha"
+msgstr "Delete Line"
+
+msgid "Arquivo: Salvar"
+msgstr "File: Save"
+
+msgid "Atalhos de Teclado…"
+msgstr "Keyboard Shortcuts…"
+
+msgid "Atalhos do Glove Code, no formato do keymap.json do Zed (ex.: \"ctrl-shift-o\": \"file_finder::Toggle\")."
+msgstr "Glove Code shortcuts, in the format of the keymap.json of Zed (e.g. \"ctrl-shift-o\": \"file_finder::Toggle\")."
+
+msgid "Aumentar a Fonte"
+msgstr "Bigger Font"
+
+msgid "BUSCAR"
+msgstr "SEARCH"
+
+msgid "Buscar no Projeto"
+msgstr "Find in Project"
+
+msgid "Comentar a Linha"
+msgstr "Toggle Line Comment"
+
+msgid "Configurações do Glove Code (as chaves do Zed). Salvar aplica na hora."
+msgstr "Glove Code settings (the keys of Zed). Saving applies them at once."
+
+msgid "Configurações importadas."
+msgstr "Settings imported."
+
+msgid "Copiar a Linha para Baixo"
+msgstr "Copy Line Down"
+
+msgid "Copiar a Linha para Cima"
+msgstr "Copy Line Up"
+
+msgid "Copiar o Caminho"
+msgstr "Copy Path"
+
+msgid "Copiar o Caminho Relativo"
+msgstr "Copy Relative Path"
+
+msgid "Cursor piscando"
+msgstr "Blinking cursor"
+
+msgid "Cursores em Todas as Ocorrências"
+msgstr "Cursors on All Occurrences"
+
+msgid "Depois de uma pausa"
+msgstr "After a pause"
+
+msgid "Desfazer o Recuo"
+msgstr "Outdent"
+
+msgid "Destacar a linha do cursor"
+msgstr "Highlight the cursor line"
+
+msgid "Diferenciar maiúsculas"
+msgstr "Match case"
+
+msgid "Digite um número de linha entre 1 e {}"
+msgstr "Type a line number between 1 and {}"
+
+msgid "Diminuir a Fonte"
+msgstr "Smaller Font"
+
+msgid "Editar: Copiar a Linha para Baixo"
+msgstr "Edit: Copy Line Down"
+
+msgid "Editor"
+msgstr "Editor"
+
+msgid "Esconder na árvore"
+msgstr "Hide in the tree"
+
+msgid "Escuro"
+msgstr "Dark"
+
+msgid "Espaços: {}"
+msgstr "Spaces: {}"
+
+msgid "Ex.: 80, 120"
+msgstr "E.g. 80, 120"
+
+msgid "Fechar Todas as Abas"
+msgstr "Close All Tabs"
+
+msgid "Fechar a Aba"
+msgstr "Close Tab"
+
+msgid "Importar"
+msgstr "Import"
+
+msgid "Importar do VS Code"
+msgstr "Import from VS Code"
+
+msgid "Importar do Zed"
+msgstr "Import from Zed"
+
+msgid "Ir para Arquivo…"
+msgstr "Go to File…"
+
+msgid "Ir para Linha…"
+msgstr "Go to Line…"
+
+msgid "Ir para a linha {} (de {} linhas)"
+msgstr "Go to line {} (of {} lines)"
+
+msgid "Ir para a linha {}, coluna {} (de {} linhas)"
+msgstr "Go to line {}, column {} (of {} lines)"
+
+msgid "Já existe “{}” aqui."
+msgstr "“{}” already exists here."
+
+msgid "Linguagem do Arquivo…"
+msgstr "Language of the File…"
+
+msgid "Ln {}, Col {}"
+msgstr "Ln {}, Col {}"
+
+msgid "Mais um Cursor Abaixo"
+msgstr "Add Cursor Below"
+
+msgid "Mais um Cursor Acima"
+msgstr "Add Cursor Above"
+
+msgid "Mais um Cursor na Próxima Ocorrência"
+msgstr "Add Cursor to Next Occurrence"
+
+msgid "Manter as Minhas"
+msgstr "Keep Mine"
+
+msgid "Mostrar espaços e tabulações"
+msgstr "Show spaces and tabs"
+
+msgid "Mostrar os Espaços"
+msgstr "Show Whitespace"
+
+msgid "Mover a Linha para Baixo"
+msgstr "Move Line Down"
+
+msgid "Mover a Linha para Cima"
+msgstr "Move Line Up"
+
+msgid "Nada encontrado"
+msgstr "Nothing found"
+
+msgid "Nenhum arquivo aberto — Ctrl+P para achar um, Ctrl+N para um novo"
+msgstr "No file open — Ctrl+P to find one, Ctrl+N for a new one"
+
+msgid "Nenhuma pasta aberta"
+msgstr "No folder open"
+
+msgid "Nomes separados por vírgula (também valem em Ir para Arquivo)."
+msgstr "Names separated by commas (they also count in Go to File)."
+
+msgid "Nova Pasta…"
+msgstr "New Folder…"
+
+msgid "Novo Arquivo"
+msgstr "New File"
+
+msgid "Novo Arquivo…"
+msgstr "New File…"
+
+msgid "Não Salvar"
+msgstr "Don't Save"
+
+msgid "Não achei as configurações para importar."
+msgstr "Could not find the settings to import."
+
+msgid "Não deu para abrir o terminal: {}"
+msgstr "Could not open the terminal: {}"
+
+msgid "Números de linha"
+msgstr "Line numbers"
+
+msgid "O arquivo foi mudado por outro programa, e há alterações não salvas aqui."
+msgstr "The file was changed by another program, and there are unsaved changes here."
+
+msgid "O do Glove"
+msgstr "The one of Glove"
+
+msgid "Pausa (milissegundos)"
+msgstr "Pause (milliseconds)"
+
+msgid "Próxima Aba"
+msgstr "Next Tab"
+
+msgid "Reabrir a Aba Fechada"
+msgstr "Reopen Closed Tab"
+
+msgid "Reabrir a pasta e os arquivos da última vez"
+msgstr "Reopen the folder and the files of the last time"
+
+msgid "Recarregar do Disco"
+msgstr "Reload from Disk"
+
+msgid "Recuar"
+msgstr "Indent"
+
+msgid "Recuar com espaços"
+msgstr "Indent with spaces"
+
+msgid "Renomear…"
+msgstr "Rename…"
+
+msgid "Réguas (colunas)"
+msgstr "Rulers (columns)"
+
+msgid "Salvar Como…"
+msgstr "Save As…"
+
+msgid "Salvar Tudo"
+msgstr "Save All"
+
+msgid "Salvar antes de sair?"
+msgstr "Save before quitting?"
+
+msgid "Salvar as alterações de “{}”?"
+msgstr "Save the changes to “{}”?"
+
+msgid "Salvar sozinho"
+msgstr "Save by itself"
+
+msgid "Salve ou feche antes os arquivos com alterações."
+msgstr "Save or close the files with changes first."
+
+msgid "Se não salvar, as alterações se perdem."
+msgstr "If you don't save, the changes are lost."
+
+msgid "Selecionar a Linha"
+msgstr "Select Line"
+
+msgid "Seleção"
+msgstr "Selection"
+
+msgid "TERMINAL"
+msgstr "TERMINAL"
+
+msgid "Tabulação: {}"
+msgstr "Tab Size: {}"
+
+msgid "Tamanho da fonte"
+msgstr "Font size"
+
+msgid "Tamanho do recuo"
+msgstr "Indentation size"
+
+msgid "Tema"
+msgstr "Theme"
+
+msgid "Terminar com uma quebra de linha"
+msgstr "End with a line break"
+
+msgid "Tirar os espaços do fim das linhas"
+msgstr "Remove the spaces at the end of the lines"
+
+msgid "Todas as opções ficam em arquivos de texto, no formato do Zed:"
+msgstr "Every option is in text files, in the format of Zed:"
+
+msgid "Todos os Comandos…"
+msgstr "All Commands…"
+
+msgid "Trocar"
+msgstr "Replace"
+
+msgid "Voltar ao Salvo"
+msgstr "Revert to Saved"
+
+msgid "opção desconhecida: {}"
+msgstr "unknown option: {}"
+
+msgid "{} arquivo(s) com alterações não salvas"
+msgstr "{} file(s) with unsaved changes"
+
+msgid "{} cursores"
+msgstr "{} cursors"
+
+msgid "{} resultado(s) em {} arquivo(s)"
+msgstr "{} result(s) in {} file(s)"
+
+msgid "{} troca(s) em {} arquivo(s)"
+msgstr "{} replacement(s) in {} file(s)"
+
+msgid "“{}” mudou no disco"
+msgstr "“{}” changed on disk"
+
+msgid "Achar Todas as Referências"
+msgstr "Find All References"
+
+msgid "Este servidor não formata."
+msgstr "This server does not format."
+
+msgid "Formatar o Documento"
+msgstr "Format Document"
+
+msgid "Instalar o servidor de {}"
+msgstr "Install the {} server"
+
+msgid "Ir para a Definição"
+msgstr "Go to Definition"
+
+msgid "Ir para a Definição do Tipo"
+msgstr "Go to Type Definition"
+
+msgid "Ir para as Implementações"
+msgstr "Go to Implementations"
+
+msgid "Nenhum problema."
+msgstr "No problems."
+
+msgid "Nenhuma ação aqui."
+msgstr "No actions here."
+
+msgid "Nenhuma definição encontrada."
+msgstr "No definition found."
+
+msgid "Não deu para iniciar {}: {}"
+msgstr "Could not start {}: {}"
+
+msgid "Não deu para instalar {}: {}"
+msgstr "Could not install {}: {}"
+
+msgid "Não há servidor para {}."
+msgstr "There is no server for {}."
+
+msgid "O código desta classe não está disponível."
+msgstr "The code of this class is not available."
+
+msgid "O servidor de {} não está instalado (veja a barra de status)."
+msgstr "The {} server is not installed (see the status bar)."
+
+msgid "O servidor {} ainda está começando."
+msgstr "The {} server is still starting."
+
+msgid "O servidor {} parou."
+msgstr "The {} server stopped."
+
+msgid "O servidor {} parou: {}"
+msgstr "The {} server stopped: {}"
+
+msgid "Organizar os Imports"
+msgstr "Organize Imports"
+
+msgid "Os imports já estão em ordem."
+msgstr "The imports are already in order."
+
+msgid "Problema Anterior"
+msgstr "Previous Problem"
+
+msgid "Problemas"
+msgstr "Problems"
+
+msgid "Próximo Problema"
+msgstr "Next Problem"
+
+msgid "Reiniciando {}…"
+msgstr "Restarting {}…"
+
+msgid "Reiniciar o Servidor da Linguagem"
+msgstr "Restart the Language Server"
+
+msgid "Renomear (Enter confirma, Esc cancela)"
+msgstr "Rename (Enter confirms, Esc cancels)"
+
+msgid "Renomear o Símbolo…"
+msgstr "Rename Symbol…"
+
+msgid "Salve o arquivo para usar o servidor da linguagem."
+msgstr "Save the file to use the language server."
+
+msgid "Sugerir"
+msgstr "Suggest"
+
+msgid "{} aviso(s)"
+msgstr "{} warning(s)"
+
+msgid "{} erro(s)"
+msgstr "{} error(s)"
+
+msgid "{} instalado."
+msgstr "{} installed."
+
+msgid "{} problema(s)"
+msgstr "{} problem(s)"
+
+msgid "{} referência(s)"
+msgstr "{} reference(s)"
+
+msgid "{}: sem servidor"
+msgstr "{}: no server"
+
+msgid "Abra um arquivo do projeto para executar."
+msgstr "Open a file of the project to run it."
+
+msgid "Executando {}…"
+msgstr "Running {}…"
+
+msgid "Já existe uma pasta {} com arquivos: escolha outro nome."
+msgstr "There is already a folder {} with files: choose another name."
+
+msgid "Nenhuma classe com main neste projeto."
+msgstr "No class with main in this project."
+
+msgid "Novo Projeto…"
+msgstr "New Project…"
+
+msgid "Não achei o projeto Java deste arquivo (pom.xml, build.gradle ou .classpath)."
+msgstr "Could not find the Java project of this file (pom.xml, build.gradle or .classpath)."
+
+msgid "Não deu para abrir o projeto do Spring Initializr."
+msgstr "Could not open the project from the Spring Initializr."
+
+msgid "O Spring Initializr não respondeu: {}"
+msgstr "The Spring Initializr did not answer: {}"
+
+msgid "O nome do projeto só pode ter letras, números, - _ e ."
+msgstr "The project name can only have letters, digits, - _ and ."
+
+msgid "O servidor do Java ainda não sabe o classpath do projeto: espere ele terminar de abrir."
+msgstr "The Java server does not know the classpath of the project yet: wait for it to finish opening."
+
+msgid "Os testes rodam pelo Maven ou pelo Gradle: este projeto não usa nenhum dos dois."
+msgstr "Tests run with Maven or Gradle: this project uses neither."
+
+msgid "Sem resposta do Spring Initializr (start.spring.io)."
+msgstr "No answer from the Spring Initializr (start.spring.io)."
+
+msgid "“{}” não é um nome de pacote do Java."
+msgstr "“{}” is not a Java package name."
+
+msgid "{} não está no projeto (é de uma biblioteca?)."
+msgstr "{} is not in the project (is it from a library?)."
+
+msgid "Beans"
+msgstr "Beans"
+
+msgid "Configurações de Execução…"
+msgstr "Run Configurations…"
+
+msgid "DEPENDÊNCIAS"
+msgstr "DEPENDENCIES"
+
+msgid "Endpoints"
+msgstr "Endpoints"
+
+msgid "Esperando o servidor do Java…"
+msgstr "Waiting for the Java server…"
+
+msgid "Fonte não encontrada: este é o código descompilado da classe."
+msgstr "Source not found: this is the decompiled code of the class."
+
+msgid "HIERARQUIA DE CHAMADAS"
+msgstr "CALL HIERARCHY"
+
+msgid "HIERARQUIA DE TIPOS"
+msgstr "TYPE HIERARCHY"
+
+msgid "Hierarquia de Chamadas"
+msgstr "Call Hierarchy"
+
+msgid "Hierarquia de Tipos"
+msgstr "Type Hierarchy"
+
+msgid "JAVA"
+msgstr "JAVA"
+
+msgid "Lendo as tarefas do Gradle…"
+msgstr "Reading the Gradle tasks…"
+
+msgid "Ler Todas as Tarefas"
+msgstr "Read All Tasks"
+
+msgid "Nada aqui."
+msgstr "Nothing here."
+
+msgid "Nada para mostrar aqui: ponha o cursor no nome de um método ou de uma classe."
+msgstr "Nothing to show here: put the cursor on the name of a method or of a class."
+
+msgid "Nenhum teste (@Test) no projeto."
+msgstr "No tests (@Test) in the project."
+
+msgid "O que Chama"
+msgstr "Callees"
+
+msgid "O servidor desta linguagem não dá a hierarquia."
+msgstr "The server of this language gives no hierarchy."
+
+msgid "Os testes rodam pelo Maven ou pelo Gradle."
+msgstr "Tests run with Maven or Gradle."
+
+msgid "Quem Chama"
+msgstr "Callers"
+
+msgid "Repetir as Falhas"
+msgstr "Rerun Failed"
+
+msgid "Rodar Todos"
+msgstr "Run All"
+
+msgid "Subtipos"
+msgstr "Subtypes"
+
+msgid "Supertipos"
+msgstr "Supertypes"
+
+msgid "TESTES"
+msgstr "TESTS"
+
+msgid "Todas as tarefas"
+msgstr "All tasks"
+
+msgid "parada"
+msgstr "stopped"
+
+msgid "pasta"
+msgstr "folder"
+
+msgid "porta {}"
+msgstr "port {}"
+
+msgid "pulado"
+msgstr "skipped"
+
+msgid "rodando na porta {}"
+msgstr "running on port {}"
+
+msgid "rodando…"
+msgstr "running…"
+
+msgid "{} falha(s)"
+msgstr "{} failure(s)"
+
+msgid "{} passaram"
+msgstr "{} passed"
+
+msgid "(pacote padrão)"
+msgstr "(default package)"
+
+msgid "Adicionar Exceção"
+msgstr "Add Exception"
+
+msgid "Adicionar Parâmetro"
+msgstr "Add Parameter"
+
+msgid "Cada parâmetro precisa de um tipo e de um nome."
+msgstr "Each parameter needs a type and a name."
+
+msgid "Exceções (throws)"
+msgstr "Exceptions (throws)"
+
+msgid "Falta o tipo de retorno."
+msgstr "The return type is missing."
+
+msgid "Falta o tipo de uma exceção."
+msgstr "The type of an exception is missing."
+
+msgid "Há dois parâmetros chamados “{}”."
+msgstr "There are two parameters named “{}”."
+
+msgid "Manter o método antigo, chamando o novo"
+msgstr "Keep the old method, calling the new one"
+
+msgid "Mudar Assinatura"
+msgstr "Change Signature"
+
+msgid "Não achei a classe {}."
+msgstr "Could not find the class {}."
+
+msgid "Não é um método."
+msgstr "It is not a method."
+
+msgid "O parâmetro novo “{}” precisa do valor que as chamadas passam."
+msgstr "The new parameter “{}” needs the value the calls pass."
+
+msgid "O servidor do Java ainda não está pronto."
+msgstr "The Java server is not ready yet."
+
+msgid "Para o tipo de qual campo ou parâmetro?"
+msgstr "To the type of which field or parameter?"
+
+msgid "Para qual classe?"
+msgstr "To which class?"
+
+msgid "Para qual pacote?"
+msgstr "To which package?"
+
+msgid "Parâmetros"
+msgstr "Parameters"
+
+msgid "Retorno"
+msgstr "Return"
+
+msgid "Sem classes."
+msgstr "No classes."
+
+msgid "Valor nas chamadas"
+msgstr "Value in the calls"
+
+msgid "Visibilidade"
+msgstr "Visibility"
+
+msgid "pacote"
+msgstr "package"
+
+msgid "private"
+msgstr "private"
+
+msgid "protected"
+msgstr "protected"
+
+msgid "public"
+msgstr "public"
+
+msgid "“{}” não é um nome de método do Java."
+msgstr "“{}” is not a Java method name."
+
+msgid "O Maven não disse as dependências de execução; rodando com as do servidor do Java."
+msgstr "Maven did not give the runtime dependencies; running with those of the Java server."
+
+msgid "Abrir Recente…"
+msgstr "Open Recent…"
+
+msgid "Adicionar Pasta ao Projeto…"
+msgstr "Add Folder to Project…"
+
+msgid "Executar e Testar o projeto: abra um arquivo dele e use F5 ou Ctrl+Shift+F10."
+msgstr "Run and Test the project: open one of its files and use F5 or Ctrl+Shift+F10."
+
+msgid "Fechar Projeto"
+msgstr "Close Project"
+
+msgid "Mover para Outra Janela"
+msgstr "Move to Another Window"
+
+msgid "Nova Janela"
+msgstr "New Window"
+
+msgid "PROJETOS"
+msgstr "PROJECTS"
+
+msgid "RECENTES"
+msgstr "RECENT"
+
+msgid "Recolher Tudo"
+msgstr "Collapse All"
+
+msgid "({}) pressionado. Esperando a segunda tecla…"
+msgstr "({}) pressed. Waiting for the second key…"
+
+msgid "A combinação ({}) não é um comando."
+msgstr "({}) is not a command."
+
+msgid "Cabeçalhos Fixos"
+msgstr "Sticky Headers"
+
+msgid "Caminho no Alto"
+msgstr "Breadcrumbs"
+
+msgid "Comentário de Bloco"
+msgstr "Block Comment"
+
+msgid "Configurar os Trechos…"
+msgstr "Configure Snippets…"
+
+msgid "Desdobrar Tudo"
+msgstr "Unfold All"
+
+msgid "Desdobrar a Região"
+msgstr "Unfold Region"
+
+msgid "Desfazer o Movimento do Cursor"
+msgstr "Undo Cursor Move"
+
+msgid "Dobrar"
+msgstr "Fold"
+
+msgid "Dobrar Tudo"
+msgstr "Fold All"
+
+msgid "Dobrar a Região"
+msgstr "Fold Region"
+
+msgid "Dobrar o Nível 1"
+msgstr "Fold Level 1"
+
+msgid "Dobrar o Nível 2"
+msgstr "Fold Level 2"
+
+msgid "Dobrar ou Desdobrar"
+msgstr "Toggle Fold"
+
+msgid "Encolher a Seleção"
+msgstr "Shrink Selection"
+
+msgid "Este servidor não formata só uma parte do arquivo."
+msgstr "This server does not format part of a file."
+
+msgid "Exemplo"
+msgstr "Example"
+
+msgid "Expandir a Abreviação do Emmet"
+msgstr "Expand Emmet Abbreviation"
+
+msgid "Expandir a Seleção"
+msgstr "Expand Selection"
+
+msgid "Guias de Recuo"
+msgstr "Indent Guides"
+
+msgid "Iniciais Maiúsculas"
+msgstr "Title Case"
+
+msgid "Inserir Trecho…"
+msgstr "Insert Snippet…"
+
+msgid "Ir para o Par do Colchete"
+msgstr "Go to Matching Bracket"
+
+msgid "Juntar as Linhas"
+msgstr "Join Lines"
+
+msgid "Linhas"
+msgstr "Lines"
+
+msgid "MAIÚSCULAS"
+msgstr "UPPER CASE"
+
+msgid "Maiúsculas e Minúsculas"
+msgstr "Upper and Lower Case"
+
+msgid "Marcador Anterior"
+msgstr "Previous Bookmark"
+
+msgid "Marcar ou Desmarcar a Linha"
+msgstr "Toggle Bookmark"
+
+msgid "Minimapa"
+msgstr "Minimap"
+
+msgid "Modo Zen"
+msgstr "Zen Mode"
+
+msgid "Nenhum marcador neste arquivo (Ctrl+Alt+K marca a linha)."
+msgstr "No bookmarks in this file (Ctrl+Alt+K marks the line)."
+
+msgid "Nenhum trecho para esta linguagem (Configurar os Trechos cria um)."
+msgstr "No snippets for this language (Configure Snippets creates one)."
+
+msgid "Não há uma abreviação do Emmet antes do cursor."
+msgstr "There is no Emmet abbreviation before the cursor."
+
+msgid "Ordenar (A–Z)"
+msgstr "Sort (A–Z)"
+
+msgid "Ordenar (Z–A)"
+msgstr "Sort (Z–A)"
+
+msgid "Ordenar e Tirar as Repetidas"
+msgstr "Sort and Remove Duplicates"
+
+msgid "Pular para a Próxima Ocorrência"
+msgstr "Skip to Next Occurrence"
+
+msgid "Quebrar as Linhas Longas"
+msgstr "Wrap Long Lines"
+
+msgid "Tirar Todos os Marcadores"
+msgstr "Clear All Bookmarks"
+
+msgid "Tirar os Espaços do Fim"
+msgstr "Trim Trailing Whitespace"
+
+msgid "Trechos do Glove Code para esta linguagem, no formato do VS Code e do Zed."
+msgstr "Glove Code snippets for this language, in the VS Code and Zed format."
+
+msgid "minúsculas"
+msgstr "lower case"
+
+msgid "Novo Arquivo Java…"
+msgstr "New Java File…"
+
+msgid "Extensões…"
+msgstr "Extensions…"
+
+msgid "Tema de Cores…"
+msgstr "Color Theme…"
+
+msgid "Instalado, parado"
+msgstr "Installed, stopped"
+
+msgid "Na fila para instalar"
+msgstr "Waiting to install"
+
+msgid "Os servidores ficam em ~/.local/share/glove/code/servers; os das extensões, na pasta delas."
+msgstr "Servers live in ~/.local/share/glove/code/servers; the extensions' ones, in their folder."
+
+msgid "Parou: {}"
+msgstr "Stopped: {}"
+
+msgid "Reinstalar"
+msgstr "Reinstall"
+
+msgid "Rodando"
+msgstr "Running"
+
+msgid "Rodando em {}"
+msgstr "Running in {}"
+
+msgid "Servidores das Linguagens"
+msgstr "Language Servers"
+
+msgid "Servidores das Linguagens…"
+msgstr "Language Servers…"
+
+msgid "Ir para o Símbolo no Arquivo…"
+msgstr "Go to Symbol in File…"
+
+msgid "Ir para o Símbolo no Projeto…"
+msgstr "Go to Symbol in Project…"
+
+msgid "campo"
+msgstr "field"
+
+msgid "classe"
+msgstr "class"
+
+msgid "constante"
+msgstr "constant"
+
+msgid "construtor"
+msgstr "constructor"
+
+msgid "enum"
+msgstr "enum"
+
+msgid "função"
+msgstr "function"
+
+msgid "interface"
+msgstr "interface"
+
+msgid "método"
+msgstr "method"
+
+msgid "módulo"
+msgstr "module"
+
+msgid "namespace"
+msgstr "namespace"
+
+msgid "parâmetro de tipo"
+msgstr "type parameter"
+
+msgid "propriedade"
+msgstr "property"
+
+msgid "struct"
+msgstr "struct"
+
+msgid "símbolo"
+msgstr "symbol"
+
+msgid "valor do enum"
+msgstr "enum member"
+
+msgid "variável"
+msgstr "variable"
+
+msgid "1 implementação"
+msgstr "1 implementation"
+
+msgid "1 referência"
+msgstr "1 reference"
+
+msgid "Depurar"
+msgstr "Debug"
+
+msgid "Depurar o Teste"
+msgstr "Debug Test"
+
+msgid "Executar o Teste"
+msgstr "Run Test"
+
+msgid "Executar os Testes"
+msgstr "Run Tests"
+
+msgid "{} implementações"
+msgstr "{} implementations"
+
+msgid "{} referências"
+msgstr "{} references"
+
+msgid "(não abre)"
+msgstr "(does not open)"
+
+msgid "Agora: {}"
+msgstr "Now: {}"
+
+msgid "Buscar fonte…"
+msgstr "Search font…"
+
+msgid "Fonte do Editor"
+msgstr "Editor Font"
+
+msgid "Mostrar todas"
+msgstr "Show all"
+
+msgid "Nenhuma fonte com esse nome."
+msgstr "No font with that name."
+
+msgid "Usar"
+msgstr "Use"
+
+msgid "1 atalho importado."
+msgstr "1 shortcut imported."
+
+msgid "Abrir em {}"
+msgstr "Open in {}"
+
+msgid "Aperte as teclas…"
+msgstr "Press the keys…"
+
+msgid "Atalhos"
+msgstr "Shortcuts"
+
+msgid "Atalhos do teclado"
+msgstr "Keyboard shortcuts"
+
+msgid "Buscar comando ou atalho"
+msgstr "Search command or shortcut"
+
+msgid "Buscar configuração"
+msgstr "Search settings"
+
+msgid "Claro: {} · Escuro: {}…"
+msgstr "Light: {} · Dark: {}…"
+
+msgid "Como o geral"
+msgstr "Like the general"
+
+msgid "Completar"
+msgstr "Completion"
+
+msgid "Configurações do Glove Code"
+msgstr "Glove Code Settings"
+
+msgid "Edição"
+msgstr "Editing"
+
+msgid "Espaços"
+msgstr "Spaces"
+
+msgid "Formatar ao salvar"
+msgstr "Format on save"
+
+msgid "Linguagem"
+msgstr "Language"
+
+msgid "Na coluna da linha preferida"
+msgstr "At the preferred line length"
+
+msgid "Na largura do editor"
+msgstr "At the editor width"
+
+msgid "Nenhuma configuração com esse nome."
+msgstr "No setting with that name."
+
+msgid "O que fica \"Como o geral\" segue as outras seções."
+msgstr "What stays \"Like the general\" follows the other sections."
+
+msgid "Os atalhos do Glove Code, no formato do Zed (as ações pelo nome do Zed ou do Glove Code)."
+msgstr "The shortcuts of the Glove Code, in the format of the Zed (the actions by the name of the Zed or of the Glove Code)."
+
+msgid "Por linguagem"
+msgstr "Per language"
+
+msgid "Quebrar as linhas longas"
+msgstr "Wrap long lines"
+
+msgid "Recuar com"
+msgstr "Indent with"
+
+msgid "Tabulações"
+msgstr "Tabs"
+
+msgid "Tema de cores"
+msgstr "Color theme"
+
+msgid "Trazer as configurações do editor que você já usa (fonte, recuo, réguas, salvar sozinho, as opções de cada linguagem e os atalhos):"
+msgstr "Bring the settings of the editor you already use (font, indent, rulers, autosave, the options of each language and the shortcuts):"
+
+msgid "Vazio: as réguas gerais."
+msgstr "Empty: the general rulers."
+
+msgid "{} atalhos importados."
+msgstr "{} shortcuts imported."
+
+msgid "Guias do recuo"
+msgstr "Indent guides"
+
+msgid "Cabeçalho fixo do bloco (sticky scroll)"
+msgstr "Sticky header of the block (sticky scroll)"
+
+msgid "Setas de dobrar na margem"
+msgstr "Fold arrows in the gutter"
+
+msgid "Destacar o par do parêntese"
+msgstr "Highlight the matching bracket"
+
+msgid "Parênteses coloridos pela profundidade"
+msgstr "Brackets colored by depth"
+
+msgid "Caminho e símbolo acima do editor"
+msgstr "Path and symbol above the editor"
+
+msgid "Fechar parênteses e aspas"
+msgstr "Close brackets and quotes"
+
+msgid "Tab pula o fechamento (Tab Out)"
+msgstr "Tab jumps over the closing (Tab Out)"
+
+msgid "Recuar as linhas coladas"
+msgstr "Indent the pasted lines"
+
+msgid "Emmet no HTML e no CSS (Tab)"
+msgstr "Emmet in HTML and CSS (Tab)"
+
+msgid "Fechar as tags do HTML"
+msgstr "Close the HTML tags"
+
+msgid "Renomear a tag de fechamento junto"
+msgstr "Rename the closing tag too"
+
+msgid "Abrir a lista ao digitar"
+msgstr "Open the list while typing"
+
+msgid "Tab anda na lista (Shift+Tab volta)"
+msgstr "Tab moves in the list (Shift+Tab goes back)"
+
+msgid "As palavras do arquivo"
+msgstr "The words of the file"
+
+msgid "Os trechos (snippets)"
+msgstr "The snippets"
+
+msgid "Servidores das linguagens"
+msgstr "Language servers"
+
+msgid "Instalar sozinho o servidor que falta"
+msgstr "Install a missing server by itself"
+
+msgid "Documentação sob o mouse"
+msgstr "Documentation under the mouse"
+
+msgid "Code lens (referências, implementações, Executar)"
+msgstr "Code lens (references, implementations, Run)"
+
+msgid "As cores do servidor (semantic tokens)"
+msgstr "The colors of the server (semantic tokens)"
+
+msgid "Formatar ao salvar (com o servidor da linguagem)"
+msgstr "Format on save (with the language server)"
+
+msgid "Executar a Última Tarefa"
+msgstr "Run the Last Task"
+
+msgid "Não sei executar arquivos de {}."
+msgstr "I don't know how to run {} files."
+
+msgid "Não sei testar arquivos de {}."
+msgstr "I don't know how to test {} files."
+
+msgid "PROJETO"
+msgstr "PROJECT"
+
+msgid "SCRIPTS"
+msgstr "SCRIPTS"
+
+msgid "TAREFAS"
+msgstr "TASKS"
+
+msgid "Tarefa…"
+msgstr "Task…"
+
+msgid "O terminal tem as cores do tema do editor."
+msgstr "The terminal has the colors of the editor theme."
+
+msgid "Os do Glove"
+msgstr "Glove's"
+
+msgid "Os temas de cores e de ícones vêm das extensões (Ctrl+Shift+X)."
+msgstr "The color and icon themes come from the extensions (Ctrl+Shift+X)."
+
+msgid "Tema de ícones"
+msgstr "Icon theme"
+
+msgid "O problema da linha escrito no fim dela"
+msgstr "The line's problem written at its end"
+
+msgid "Formatar o que é colado (com o servidor da linguagem)"
+msgstr "Format pasted text (with the language server)"
+
+msgid "@problemas"
+msgstr "@problems"
+
+msgid "@terminal"
+msgstr "@terminal"
+
+msgid "@teste"
+msgstr "@test"
+
+msgid "A instalação do adaptador falhou: {}"
+msgstr "The installation of the adapter failed: {}"
+
+msgid "Aceitar"
+msgstr "Accept"
+
+msgid "Aceitar tudo"
+msgstr "Accept all"
+
+msgid "Claude Code (claude -p)"
+msgstr "Claude Code (claude -p)"
+
+msgid "Conversas anteriores"
+msgstr "Earlier conversations"
+
+msgid "Enter aceita, Esc descarta."
+msgstr "Enter accepts, Esc discards."
+
+msgid "Entrar na conta do Claude"
+msgstr "Log in to the Claude account"
+
+msgid "Escreva para começar."
+msgstr "Write to start."
+
+msgid "Escreva para o Claude (Enter envia, Shift+Enter quebra a linha)"
+msgstr "Write to Claude (Enter sends, Shift+Enter breaks the line)"
+
+msgid "Falta o Node.js para o Claude Code no painel (sudo apt install nodejs npm), ou o próprio Claude Code (claude.ai/install.sh)."
+msgstr "Claude Code in the panel needs Node.js (sudo apt install nodejs npm), or Claude Code itself (claude.ai/install.sh)."
+
+msgid "Fechar o painel"
+msgstr "Close the panel"
+
+msgid "Iniciando o {}…"
+msgstr "Starting {}…"
+
+msgid "Instalando o adaptador do Claude Code (npm, na sua pasta)…"
+msgstr "Installing the Claude Code adapter (npm, in your folder)…"
+
+msgid "Mudanças do agente ({})"
+msgstr "Agent changes ({})"
+
+msgid "Nenhuma ainda (ou o agente não guarda as conversas)."
+msgstr "None yet (or the agent does not keep its conversations)."
+
+msgid "Nova conversa"
+msgstr "New conversation"
+
+msgid "Não deu certo ({}). Esc fecha."
+msgstr "It did not work ({}). Esc closes."
+
+msgid "Não deu para iniciar o agente: {}"
+msgstr "Could not start the agent: {}"
+
+msgid "O Claude Code pede o login: rode claude no terminal (Ctrl+J) e use /login, ou escreva /login aqui."
+msgstr "Claude Code asks for the login: run claude in the terminal (Ctrl+J) and use /login, or write /login here."
+
+msgid "O Claude está mudando…"
+msgstr "Claude is changing it…"
+
+msgid "O adaptador do Claude Code foi instalado."
+msgstr "The Claude Code adapter was installed."
+
+msgid "O agente parou no limite da resposta."
+msgstr "The agent stopped at the limit of the answer."
+
+msgid "O agente parou."
+msgstr "The agent stopped."
+
+msgid "O agente parou: {}"
+msgstr "The agent stopped: {}"
+
+msgid "O agente pede licença"
+msgstr "The agent asks permission"
+
+msgid "O agente recusou o pedido."
+msgstr "The agent refused the request."
+
+msgid "O contexto usado da conversa"
+msgstr "The context used by the conversation"
+
+msgid "O login abre no terminal: siga o que ele pede, depois volte e escreva de novo."
+msgstr "The login opens in the terminal: follow what it asks, then come back and write again."
+
+msgid "Parado."
+msgstr "Stopped."
+
+msgid "Pensamento"
+msgstr "Thinking"
+
+msgid "Pergunte sobre o projeto, peça uma mudança ou um teste. @ menciona um arquivo, a seleção, os problemas ou o terminal; / mostra os comandos."
+msgstr "Ask about the project, ask for a change or a test. @ mentions a file, the selection, the problems or the terminal; / shows the commands."
+
+msgid "Peça uma mudança nestas linhas (Enter envia, Esc fecha)"
+msgstr "Ask for a change in these lines (Enter sends, Esc closes)"
+
+msgid "Plano"
+msgstr "Plan"
+
+msgid "Recusar"
+msgstr "Reject"
+
+msgid "Recusar tudo"
+msgstr "Reject all"
+
+msgid "Salve o arquivo antes de pedir ao Claude."
+msgstr "Save the file before asking Claude."
+
+msgid "Seguir"
+msgstr "Follow"
+
+msgid "Seguir o agente: o arquivo em que ele mexe abre no editor"
+msgstr "Follow the agent: the file it works on opens in the editor"
+
+msgid "a saída da última execução ou teste"
+msgstr "the output of the last run or test"
+
+msgid "a seleção"
+msgstr "the selection"
+
+msgid "o que o terminal mostra"
+msgstr "what the terminal shows"
+
+msgid "os erros e avisos do projeto"
+msgstr "the errors and warnings of the project"
+
+msgid "problemas"
+msgstr "problems"
+
+msgid "seleção"
+msgstr "selection"
+
+msgid "sem nome"
+msgstr "untitled"
+
+msgid "terminal"
+msgstr "terminal"
+
+msgid "teste"
+msgstr "test"
+
+msgid "Nada executado ainda."
+msgstr "Nothing run yet."
+
+msgid "- `backend/`: Spring Boot (porta 8080), com a API em `/api`.\n- `frontend/`: {} (porta {}); o servidor de desenvolvimento repassa `/api` ao back-end.\n\nNo Glove Code: PROJETO ▸ {} liga os dois."
+msgstr "- `backend/`: Spring Boot (port 8080), with the API at `/api`.\n- `frontend/`: {} (port {}); the development server forwards `/api` to the back-end.\n\nIn Glove Code: PROJECT ▸ {} starts both."
+
+msgid "A prévia é do Markdown, do SVG e das imagens."
+msgstr "The preview is for Markdown, SVG and pictures."
+
+msgid "Abrir {} no navegador"
+msgstr "Open {} in the browser"
+
+msgid "EXECUTAR"
+msgstr "RUN"
+
+msgid "Não deu para desenhar esta imagem."
+msgstr "Could not draw this picture."
+
+msgid "Não deu para iniciar o Prettier: {}"
+msgstr "Could not start Prettier: {}"
+
+msgid "O criador do projeto parou com erro ({}): veja o terminal."
+msgstr "The project creator stopped with an error ({}): see the terminal."
+
+msgid "O criador não terminou: falta o package.json."
+msgstr "The creator did not finish: package.json is missing."
+
+msgid "O projeto foi criado, mas faltou um passo: {}"
+msgstr "The project was created, but a step failed: {}"
+
+msgid "Os imports de {} arquivo(s) seguiram o arquivo renomeado (não salvos ainda)."
+msgstr "The imports of {} file(s) followed the renamed file (not saved yet)."
+
+msgid "Projeto criado."
+msgstr "Project created."
+
+msgid "Rodar tudo"
+msgstr "Run all"
+
+msgid "{} não está no projeto."
+msgstr "{} is not in the project."
+
+msgid "{} não existe."
+msgstr "{} does not exist."
+
+msgid "\"{}\" ficou sem esse atalho."
+msgstr "\"{}\" no longer has that shortcut."
+
+msgid "Adicionar Conta…"
+msgstr "Add Account…"
+
+msgid "Atalho agora: {}"
+msgstr "Shortcut now: {}"
+
+msgid "Atalho de fábrica: {}"
+msgstr "Factory shortcut: {}"
+
+msgid "Claude"
+msgstr "Claude"
+
+msgid "Clique num comando para trocar o atalho, voltar ao de fábrica ou deixá-lo sem atalho."
+msgstr "Click a command to change its shortcut, go back to the factory one or leave it with none."
+
+msgid "Conta do Claude: {}. A conversa começa de novo com ela."
+msgstr "Claude account: {}. The conversation starts over with it."
+
+msgid "Conta principal ({})"
+msgstr "Main account ({})"
+
+msgid "Contas do Claude Code"
+msgstr "Claude Code accounts"
+
+msgid "Correção Rápida e Ações…"
+msgstr "Quick Fix and Actions…"
+
+msgid "Entrar de Novo…"
+msgstr "Sign In Again…"
+
+msgid "Entrar…"
+msgstr "Sign In…"
+
+msgid "Escolhas do painel"
+msgstr "Choices of the panel"
+
+msgid "Gerar…"
+msgstr "Generate…"
+
+msgid "O Claude Code não está instalado (claude.ai/install.sh)."
+msgstr "Claude Code is not installed (claude.ai/install.sh)."
+
+msgid "O Claude Code não está instalado."
+msgstr "Claude Code is not installed."
+
+msgid "O Claude Code, pelo adaptador do ACP (instalado com o npm na sua pasta); sem o Node.js, o próprio claude -p."
+msgstr "Claude Code, through the ACP adapter (installed with npm in your folder); without Node.js, claude -p itself."
+
+msgid "O limite desta conta acabou? Em Preferências ▸ Claude, marque outra conta (ou adicione uma): o painel continua com ela."
+msgstr "Did this account run out of its limit? In Preferences ▸ Claude, select another account (or add one): the panel goes on with it."
+
+msgid "O login abre no terminal do editor; depois clique em Atualizar."
+msgstr "The login opens in the editor's terminal; then click Refresh."
+
+msgid "O login da conta nova abre no terminal do editor; depois clique em Atualizar e marque a conta."
+msgstr "The new account's login opens in the editor's terminal; then click Refresh and select the account."
+
+msgid "O modo, o modelo e o esforço escolhidos no alto do painel ficam guardados para as próximas conversas. Nenhum escolhido ainda: valem os do Claude Code."
+msgstr "The mode, model and effort chosen at the top of the panel are kept for the next conversations. None chosen yet: Claude Code's apply."
+
+msgid "O modo, o modelo e o esforço escolhidos no alto do painel valem para as próximas conversas:"
+msgstr "The mode, model and effort chosen at the top of the panel apply to the next conversations:"
+
+msgid "O painel do agente usa a conta marcada. Cada conta tem a sua própria pasta do Claude Code, com o login, as configurações e o histórico. Quando o limite de uma acaba, marque outra: a conversa começa de novo com ela."
+msgstr "The agent panel uses the selected account. Each account has its own Claude Code folder, with its login, settings and history. When one runs out of its limit, select another: the conversation starts over with it."
+
+msgid "Para uma combinação de duas (Ctrl+K Ctrl+D), aperte a segunda logo depois. Esc desiste."
+msgstr "For a combination of two (Ctrl+K Ctrl+D), press the second right after. Esc gives up."
+
+msgid "Programa do agente"
+msgstr "Agent program"
+
+msgid "Restaurar o Padrão"
+msgstr "Restore Default"
+
+msgid "Sem login."
+msgstr "Not signed in."
+
+msgid "Situação"
+msgstr "Status"
+
+msgid "Trocar…"
+msgstr "Change…"
+
+msgid "Vendo quem está conectado…"
+msgstr "Checking who is signed in…"
+
+msgid "Voltar aos do Claude Code"
+msgstr "Back to Claude Code's"
+
+msgid "de fábrica"
+msgstr "factory"
+
+msgid "em uso no painel"
+msgstr "in use in the panel"
+
+msgid "mudado por você"
+msgstr "changed by you"
+
+msgid "nenhum"
+msgstr "none"
+
+msgid "plano {}"
+msgstr "plan {}"
+
+msgid "{} ({}), pelo \"agent_servers\" do settings.json."
+msgstr "{} ({}), through \"agent_servers\" in settings.json."
+
+msgid "{} hoje é de \"{}\": passa a ser deste."
+msgstr "{} belongs to \"{}\" now: it becomes this one's."

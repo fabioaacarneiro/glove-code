@@ -96,7 +96,7 @@ pub fn main() {
 /// Starts the window as a process of its own, out of the terminal (it keeps going when the
 /// terminal closes). With `-w`, the command then waits for the tab to close.
 fn start_detached(req: &Request) {
-    let exe = std::env::current_exe().unwrap_or_else(|_| "glove-apps".into());
+    let exe = std::env::current_exe().unwrap_or_else(|_| "gcode".into());
     let mut first = req.clone();
     let wait = first.wait;
     first.wait = false;

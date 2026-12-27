@@ -1,0 +1,25 @@
+[Desktop Entry]
+Type=Application
+Name=Glove Code
+GenericName=Code Editor
+GenericName[pt]=Editor de Código
+GenericName[pt_BR]=Editor de Código
+Comment=Edit code, with language servers, Git, the terminal and the Claude agent
+Comment[pt]=Edite código, com os servidores das linguagens, o Git, o terminal e o agente Claude
+Comment[pt_BR]=Edite código, com os servidores das linguagens, o Git, o terminal e o agente Claude
+Icon=glove-code
+Exec=gcode %F
+Terminal=false
+Categories=Development;IDE;TextEditor;
+Keywords=code;editor;IDE;java;rust;python;typescript;
+StartupWMClass=glove.Code
+MimeType=text/x-java;text/x-kotlin;text/x-gradle;text/x-scala;application/javascript;text/javascript;application/x-typescript;text/x-typescript;text/css;text/x-scss;text/html;application/json;application/xml;text/xml;application/x-yaml;application/yaml;text/x-yaml;application/toml;text/x-python;text/x-rust;text/x-go;text/x-csrc;text/x-chdr;text/x-c++src;text/x-c++hdr;text/x-sql;text/x-shellscript;application/x-shellscript;text/markdown;text/x-makefile;text/plain;
+# Glove OS lists Glove Code among its own apps (with its own entry).
+NotShowIn=Glove;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Name[pt]=Nova Janela
+Name[pt_BR]=Nova Janela
+Exec=gcode -n

@@ -1,21 +1,31 @@
+[workspace]
+resolver = "2"
+# glove-ui (the submodule) is a workspace of its own.
+exclude = ["ui"]
+
 [package]
 name = "glove-code"
-# Vira biblioteca: o executável é o glove-apps (um só para todos os apps); gcode e
-# glove-code são nomes dele.
+# The version of Glove Code (its own: it left the Glove repository at 1.0.0).
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "Glove Code: the code editor and IDE of Glove OS, for any Linux with Wayland"
+repository = "https://github.com/fabioaacarneiro/glove-code"
 autobins = false
-version.workspace = true
-rust-version.workspace = true
-edition.workspace = true
-license.workspace = true
 
 [lib]
-path = "src/main.rs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "gcode"
+path = "src/bin/gcode.rs"
 
 [dependencies]
-glove-config = { path = "../../ui/crates/config" }
-glove-ui = { path = "../../ui/crates/ui" }
+glove-config = { path = "ui/crates/config" }
+glove-ui = { path = "ui/crates/ui" }
 # The terminal panel (Ctrl+`): the shell grid of the Terminal of the Glove.
-glove-term = { path = "../term" }
+glove-term = { path = "ui/crates/term" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1"
 toml = "1.1.8"
@@ -36,3 +46,14 @@ anyhow = "1"
 base64 = "0.22"
 # The preview of the Markdown (code-06), beside its text.
 pulldown-cmark = { version = "0.13", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# Keeps the debug build fast enough to test.
+[profile.dev.package."*"]
+opt-level = 2

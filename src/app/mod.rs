@@ -717,7 +717,7 @@ impl CodeApp {
     /// Opens a window of its own (`gcode -n` with these arguments).
     fn spawn_window(&mut self, args: &[std::ffi::OsString]) {
         use std::os::unix::process::CommandExt;
-        let exe = std::env::current_exe().unwrap_or_else(|_| "glove-apps".into());
+        let exe = std::env::current_exe().unwrap_or_else(|_| "gcode".into());
         let mut c = std::process::Command::new(exe);
         c.arg0("gcode").arg("-n").args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
         if let Err(e) = c.spawn() {
@@ -1507,7 +1507,10 @@ impl CodeApp {
                 t.crlf = !t.crlf;
             }
             "help" => {
-                let _ = std::process::Command::new("glove-help").arg("app-code").spawn();
+                // Outside Glove OS (no glove-help): the help online, in the browser.
+                if std::process::Command::new("glove-help").arg("app-code").spawn().is_err() {
+                    let _ = std::process::Command::new("xdg-open").arg("https://github.com/fabioaacarneiro/glove-code#readme").spawn();
+                }
             }
             c if c.starts_with("lsp.") => self.lsp_command(c),
             _ => {}
@@ -2499,7 +2502,11 @@ impl CodeApp {
                 ui.copy(&rel);
             }
             "tree.reveal" => {
-                let _ = std::process::Command::new("glove-files").arg(if is_dir { &p } else { &dir }).spawn();
+                // Outside Glove OS (no glove-files): the file manager of the desktop.
+                let at = if is_dir { &p } else { &dir };
+                if std::process::Command::new("glove-files").arg(at).spawn().is_err() {
+                    let _ = std::process::Command::new("xdg-open").arg(at).spawn();
+                }
             }
             "tree.terminal" => self.new_terminal(ui, Some(p.clone())),
             "tree.new_class" => self.open_new_class(ui, &dir),
