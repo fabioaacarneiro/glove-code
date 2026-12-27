@@ -26,6 +26,7 @@ pub mod lsp;
 pub mod mcp;
 pub mod prettier;
 pub mod project;
+pub mod rustproj;
 pub mod runconf;
 pub mod runner;
 pub mod search;

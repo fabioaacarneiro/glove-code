@@ -1654,3 +1654,36 @@ msgstr "{} ({}), through \"agent_servers\" in settings.json."
 
 msgid "{} hoje é de \"{}\": passa a ser deste."
 msgstr "{} belongs to \"{}\" now: it becomes this one's."
+
+msgid "Projeto Rust"
+msgstr "Rust Project"
+
+msgid "Programa, biblioteca, app do Glove ou app com Glove Forms."
+msgstr "Program, library, Glove app or Glove Forms app."
+
+msgid "Programa"
+msgstr "Program"
+
+msgid "Biblioteca"
+msgstr "Library"
+
+msgid "App do Glove"
+msgstr "Glove App"
+
+msgid "App com Glove Forms"
+msgstr "Glove Forms App"
+
+msgid "src/main.rs, para o terminal (como o cargo new)."
+msgstr "src/main.rs, for the terminal (like cargo new)."
+
+msgid "src/lib.rs, com um teste (como o cargo new --lib)."
+msgstr "src/lib.rs, with a test (like cargo new --lib)."
+
+msgid "Uma janela do Glove escrita em Rust com o glove-ui, desenhada na GPU."
+msgstr "A Glove window written in Rust with glove-ui, drawn on the GPU."
+
+msgid "A tela em telas/principal.gform (XML) e o código falando com ela pelos ids."
+msgstr "The screen in telas/principal.gform (XML) and the code talking to it by ids."
+
+msgid "O nome de um projeto Rust só pode ter letras, números, - e _, e não pode começar com número."
+msgstr "A Rust project name can only have letters, digits, - and _, and cannot start with a digit."

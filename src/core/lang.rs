@@ -131,7 +131,7 @@ pub const LANGUAGES: &[Language] = &[
     Language { id: "html", name: "HTML", exts: &["html", "htm", "xhtml"], files: &[], family: Family::Markup, comment: "", keywords: &[], types: &[] },
     Language { id: "vue", name: "Vue", exts: &["vue"], files: &[], family: Family::Markup, comment: "", keywords: &[], types: &[] },
     Language { id: "svelte", name: "Svelte", exts: &["svelte"], files: &[], family: Family::Markup, comment: "", keywords: &[], types: &[] },
-    Language { id: "xml", name: "XML", exts: &["xml", "svg", "xsd", "plist", "ui", "glade"], files: &[], family: Family::Markup, comment: "", keywords: &[], types: &[] },
+    Language { id: "xml", name: "XML", exts: &["xml", "svg", "xsd", "plist", "ui", "glade", "gform"], files: &[], family: Family::Markup, comment: "", keywords: &[], types: &[] },
     Language { id: "markdown", name: "Markdown", exts: &["md", "markdown", "mdown"], files: &["README"], family: Family::Markdown, comment: "", keywords: &[], types: &[] },
     Language { id: "json", name: "JSON", exts: &["json", "json5"], files: &[], family: Family::Data, comment: "//", keywords: DATA_KW, types: &[] },
     // JSON com comentários (o `languageId` do LSP é `jsonc`): configurações do Code, do

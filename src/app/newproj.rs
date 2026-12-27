@@ -3,6 +3,7 @@
 //! Class (class, interface, enum, record, annotation or JUnit test, with its package).
 
 use crate::core::java::{self, FileKind, Initializr, Kind, NewProject};
+use crate::core::rustproj::{self, RustKind, RUST_KINDS};
 use crate::core::web::{self, Creator, WebOptions};
 use glove_config::tr;
 use glove_ui::paint::draw::{rgba, rrect, solid};
@@ -25,12 +26,15 @@ const KINDS: [Kind; 4] = [Kind::Plain, Kind::Maven, Kind::Gradle, Kind::Spring];
 /// The pages after the Java ones: the web project and the full stack.
 const WEB: usize = 4;
 const FULL: usize = 5;
-const PAGES: usize = 6;
+/// After the web ones: Rust (a program, a library, a Glove app, a Glove Forms app).
+const RUST: usize = 6;
+const PAGES: usize = 7;
 
 fn page_name(i: usize) -> &'static str {
     match i {
         WEB => tr!("Projeto Web"),
         FULL => tr!("Full stack"),
+        RUST => tr!("Projeto Rust"),
         _ => kind_name(KINDS[i]),
     }
 }
@@ -39,6 +43,7 @@ fn page_note(i: usize) -> &'static str {
     match i {
         WEB => tr!("Next.js, Vite (React, Vue, Svelte…), Angular, SvelteKit ou Nuxt."),
         FULL => tr!("Spring Boot em backend/ e um front-end em frontend/, ligados."),
+        RUST => tr!("Programa, biblioteca, app do Glove ou app com Glove Forms."),
         _ => kind_note(KINDS[i]),
     }
 }
@@ -82,6 +87,24 @@ fn kind_name(k: Kind) -> &'static str {
         Kind::Maven => tr!("Projeto Maven"),
         Kind::Gradle => tr!("Projeto Gradle"),
         Kind::Spring => tr!("Spring Boot"),
+    }
+}
+
+fn rust_name(k: RustKind) -> &'static str {
+    match k {
+        RustKind::Bin => tr!("Programa"),
+        RustKind::Lib => tr!("Biblioteca"),
+        RustKind::GloveApp => tr!("App do Glove"),
+        RustKind::GloveForms => tr!("App com Glove Forms"),
+    }
+}
+
+fn rust_note(k: RustKind) -> &'static str {
+    match k {
+        RustKind::Bin => tr!("src/main.rs, para o terminal (como o cargo new)."),
+        RustKind::Lib => tr!("src/lib.rs, com um teste (como o cargo new --lib)."),
+        RustKind::GloveApp => tr!("Uma janela do Glove escrita em Rust com o glove-ui, desenhada na GPU."),
+        RustKind::GloveForms => tr!("A tela em telas/principal.gform (XML) e o código falando com ela pelos ids."),
     }
 }
 
@@ -141,6 +164,8 @@ pub struct ProjectWin {
     node: Option<(u32, u32)>,
     /// Full stack: the back-end is being made (the front-end runs after it).
     full_rx: Option<Receiver<Result<WebJob, String>>>,
+    /// The Rust page: which of RUST_KINDS.
+    rust_kind: usize,
 }
 
 /// A path with the home as `~`.
@@ -204,6 +229,7 @@ impl ProjectWin {
             src_dir: true,
             routing: true,
             full_rx: None,
+            rust_kind: 3,
             node: web::node_version(),
         }
     }
@@ -347,7 +373,8 @@ impl ProjectWin {
         ui.c.fill_rect(0.0, 0.0, side, h, &solid(side_bg));
         ui.c.vline(side, 0.0, h, if dark { rgba(18, 18, 20, 255) } else { rgba(210, 212, 216, 255) });
         for i in 0..PAGES {
-            let r = Rect::new(8.0, 10.0 + i as f32 * 52.0 + if i >= WEB { 10.0 } else { 0.0 }, side - 16.0, 48.0);
+            let gap = if i >= RUST { 20.0 } else if i >= WEB { 10.0 } else { 0.0 };
+            let r = Rect::new(8.0, 10.0 + i as f32 * 52.0 + gap, side - 16.0, 48.0);
             let hit = ui.hit(r);
             if i == self.kind {
                 ui.c.fill(rrect(r.x, r.y, r.w, r.h, 6.0), &solid(sel));
@@ -362,7 +389,7 @@ impl ProjectWin {
                 self.error = None;
             }
         }
-        if self.kind() == Kind::Spring && self.kind != WEB {
+        if self.kind() == Kind::Spring && self.kind != WEB && self.kind != RUST {
             self.ask_metadata();
         }
         if let Some(rx) = &self.full_rx {
@@ -406,6 +433,29 @@ impl ProjectWin {
             ui.form_note(lw, &tr!("O projeto fica em {}", home_short(&full)));
             if web_page {
                 self.web_fields(ui, lw);
+                return;
+            }
+            if page == RUST {
+                ui.form_row(tr!("Tipo"), lw, |ui| {
+                    let names: Vec<&str> = RUST_KINDS.iter().map(|k| rust_name(*k)).collect();
+                    ui.radio_group(&mut self.rust_kind, &names);
+                });
+                let k = RUST_KINDS[self.rust_kind.min(RUST_KINDS.len() - 1)];
+                // The note in lines that fit after the labels column.
+                let max = body.w - lw - 24.0;
+                let mut line = String::new();
+                for word in rust_note(k).split_whitespace() {
+                    let test = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+                    if ui.fonts.measure(&test, 11.0, false) > max && !line.is_empty() {
+                        ui.form_note(lw, &line);
+                        line = word.to_string();
+                    } else {
+                        line = test;
+                    }
+                }
+                if !line.is_empty() {
+                    ui.form_note(lw, &line);
+                }
                 return;
             }
             if kind != Kind::Plain {
@@ -568,6 +618,21 @@ impl ProjectWin {
     fn start(&mut self) {
         let kind = self.kind();
         let name = self.name.trim().to_string();
+        if self.kind == RUST {
+            let k = RUST_KINDS[self.rust_kind.min(RUST_KINDS.len() - 1)];
+            if !rustproj::valid_crate(&name) {
+                self.error = Some(tr!("O nome de um projeto Rust só pode ter letras, números, - e _, e não pode começar com número.").to_string());
+                return;
+            }
+            let parent = PathBuf::from(self.parent.trim());
+            self.error = None;
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(rustproj::create(k, &name, &parent));
+            });
+            self.working = Some(rx);
+            return;
+        }
         if self.kind == WEB || self.kind == FULL {
             // npm names: small letters, digits, - _ .
             if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_.".contains(c)) {
