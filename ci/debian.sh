@@ -1,12 +1,12 @@
 #!/bin/sh
 # In a debian:trixie container (.github/workflows/release.yml): the build tools, Rust by
 # rustup, the tests, the package (packaging/deb.sh), and the package installed and checked
-# (the program finds every library it needs, the menu entry and the icon are in place).
+# (the fake language servers of the tests are in Python; the program finds every library it needs, the menu entry and the icon are in place).
 set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends build-essential pkg-config cmake libxkbcommon-dev \
-    fontconfig fonts-dejavu-core ca-certificates curl git dpkg-dev
+    fontconfig fonts-dejavu-core ca-certificates curl git dpkg-dev python3
 if ! command -v cargo >/dev/null 2>&1; then
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
 fi
