@@ -230,6 +230,8 @@ pub enum Click {
     File(PathBuf),
     /// The error of a `.gform` clicked: its line and column (from 1).
     Line(u32, u32),
+    /// "Abrir no Glove Forms": the designer for this file.
+    Designer,
 }
 
 impl Preview {
@@ -403,7 +405,15 @@ impl Preview {
     /// the error of the XML, a click away from its line.
     fn form_ui(&mut self, ui: &mut Ui, r: Rect, dark: bool) -> Option<Click> {
         let mut click = None;
-        let mut top = r.y + 16.0;
+        // The designer of the screen (the gforms of Glove Forms), on the top right.
+        let label = glove_config::tr!("Abrir no Glove Forms");
+        let bw = ui.fonts.measure(label, 12.0, false) + 44.0;
+        let mut open = false;
+        ui.area(Rect::new(r.x + r.w - 16.0 - bw, r.y + 10.0, bw, 24.0), |ui| open = ui.small_button(label));
+        if open {
+            click = Some(Click::Designer);
+        }
+        let mut top = r.y + 44.0;
         if let Some(e) = &self.form_error {
             let msg = glove_config::tr!("Linha {}, coluna {}: {}", e.line, e.col, e.msg).to_string();
             let br = Rect::new(r.x + 16.0, top, r.w - 32.0, 30.0);

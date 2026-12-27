@@ -1693,3 +1693,9 @@ msgstr "Line {}, column {}: {}"
 
 msgid "A prévia é do Markdown, do SVG, das telas do Glove Forms e das imagens."
 msgstr "The preview is for Markdown, SVG, Glove Forms screens and pictures."
+
+msgid "Abrir no Glove Forms"
+msgstr "Open in Glove Forms"
+
+msgid "O Glove Forms (gforms) não está instalado: sudo apt install glove-forms"
+msgstr "Glove Forms (gforms) is not installed: sudo apt install glove-forms"

@@ -2003,6 +2003,16 @@ impl CodeApp {
         let click = p.ui(ui, inner, &path, &self.mono, dark, bg);
         match click {
             Some(preview::Click::Url(u)) => glove_ui::links::open_url(&u),
+            Some(preview::Click::Designer) => {
+                // Saved first: the designer reads the file (and each save on one side shows on
+                // the other: the editor follows the file, and so does the designer).
+                if self.tabs[self.active].doc.modified() {
+                    self.run_main.push("file.save");
+                }
+                if std::process::Command::new("gforms").arg(&path).spawn().is_err() {
+                    self.say(tr!("O Glove Forms (gforms) não está instalado: sudo apt install glove-forms").to_string());
+                }
+            }
             Some(preview::Click::Line(l, c)) => {
                 self.goto(l as usize, Some(c as usize));
                 if let Some(t) = self.tabs.get_mut(self.active) {
