@@ -1687,3 +1687,9 @@ msgstr "The screen in telas/principal.gform (XML) and the code talking to it by 
 
 msgid "O nome de um projeto Rust só pode ter letras, números, - e _, e não pode começar com número."
 msgstr "A Rust project name can only have letters, digits, - and _, and cannot start with a digit."
+
+msgid "Linha {}, coluna {}: {}"
+msgstr "Line {}, column {}: {}"
+
+msgid "A prévia é do Markdown, do SVG, das telas do Glove Forms e das imagens."
+msgstr "The preview is for Markdown, SVG, Glove Forms screens and pictures."

@@ -838,6 +838,11 @@ impl CodeApp {
         let tab = Tab { id: self.next_id, path: Some(path.clone()), untitled: 0, doc, view: focused_view(), lang, spans: Vec::new(), colored: u64::MAX, asked: None, crlf, mtime: mtime(&path), waiters: Vec::new(), conflict: false, center: None, lsp: None, lsp_tried: picture, lsp_extra: Vec::new(), extra_tried: picture, virt: picture.then(|| PICTURE.to_string()), ec: Default::default() };
         self.next_id += 1;
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
+        // A screen of Glove Forms opens in the Split mode: the XML and the screen beside it
+        // (Ctrl+Shift+V leaves only the code).
+        if preview::kind_of(&path) == Some(preview::Kind::Form) {
+            self.previews.insert(tab.id, preview::Preview::new(preview::Kind::Form, &path));
+        }
         self.tabs.insert(at, tab);
         self.active = at;
         self.apply_editorconfig(at);
@@ -1998,6 +2003,12 @@ impl CodeApp {
         let click = p.ui(ui, inner, &path, &self.mono, dark, bg);
         match click {
             Some(preview::Click::Url(u)) => glove_ui::links::open_url(&u),
+            Some(preview::Click::Line(l, c)) => {
+                self.goto(l as usize, Some(c as usize));
+                if let Some(t) = self.tabs.get_mut(self.active) {
+                    t.view.take_focus = true;
+                }
+            }
             Some(preview::Click::File(f)) => {
                 if f.is_file() {
                     self.open_file(&f, None);
@@ -2015,12 +2026,12 @@ impl CodeApp {
         let Some(path) = t.path.clone() else { return };
         let id = t.id;
         match preview::kind_of(&path) {
-            Some(k @ (preview::Kind::Markdown | preview::Kind::Svg)) => {
+            Some(k @ (preview::Kind::Markdown | preview::Kind::Svg | preview::Kind::Form)) => {
                 if self.previews.remove(&id).is_none() {
                     self.previews.insert(id, preview::Preview::new(k, &path));
                 }
             }
-            _ => self.say(tr!("A prévia é do Markdown, do SVG e das imagens.").to_string()),
+            _ => self.say(tr!("A prévia é do Markdown, do SVG, das telas do Glove Forms e das imagens.").to_string()),
         }
         self.redraw_main = true;
     }

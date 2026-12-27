@@ -1,6 +1,7 @@
 //! The previews (code-06): the Markdown beside its text (Ctrl+Shift+V), following each change,
 //! the SVG drawn, and the pictures (PNG, JPEG, WebP, GIF) opened in a tab of their own. All
-//! drawn on the GPU (the text by the fonts, the pictures as sprites).
+//! drawn on the GPU (the text by the fonts, the pictures as sprites). And the screens of Glove
+//! Forms (`.gform`): the Split mode, the XML beside the screen as the app will show it.
 
 use glove_ui::paint::draw::{rgba, rrect, solid};
 use glove_ui::paint::{Color, Pixmap};
@@ -14,6 +15,8 @@ pub enum Kind {
     Markdown,
     Svg,
     Picture,
+    /// A screen of Glove Forms (`.gform`), live beside its XML.
+    Form,
 }
 
 /// The pictures that open as a picture (not as text).
@@ -25,6 +28,7 @@ pub fn kind_of(path: &Path) -> Option<Kind> {
     match path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
         Some("md" | "markdown" | "mdown" | "mdx") => Some(Kind::Markdown),
         Some("svg") => Some(Kind::Svg),
+        Some("gform") => Some(Kind::Form),
         _ if is_picture(path) => Some(Kind::Picture),
         _ => None,
     }
@@ -214,17 +218,23 @@ pub struct Preview {
     pics: HashMap<(PathBuf, u32), Option<(Rc<Pixmap>, Rc<Vec<u8>>, u64)>>,
     pub base: PathBuf,
     svg_text: Option<String>,
+    /// The screen of a `.gform`: the last one read without errors (it stays while the XML is
+    /// being typed and has an error), and the error of the text as it is.
+    form: Option<glove_ui::form::Form>,
+    form_error: Option<glove_ui::form::FormError>,
 }
 
 /// Where a click on a link of the preview goes.
 pub enum Click {
     Url(String),
     File(PathBuf),
+    /// The error of a `.gform` clicked: its line and column (from 1).
+    Line(u32, u32),
 }
 
 impl Preview {
     pub fn new(kind: Kind, path: &Path) -> Self {
-        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None }
+        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None }
     }
 
     /// The text changed (the Markdown is read again).
@@ -236,6 +246,16 @@ impl Preview {
         let t = text();
         if self.kind == Kind::Markdown {
             self.blocks = parse(&t);
+        }
+        if self.kind == Kind::Form {
+            match glove_ui::form::Form::parse(&t) {
+                Ok(f) => {
+                    self.form = Some(f);
+                    self.form_error = None;
+                }
+                Err(e) => self.form_error = Some(e),
+            }
+            return;
         }
         self.lay = None;
         if self.kind == Kind::Svg {
@@ -378,6 +398,47 @@ impl Preview {
         v
     }
 
+    /// The screen of a `.gform` as the app shows it: a window of the theme of the system with its
+    /// title, the screen inside (live: the fields take typing, the buttons press), and above it
+    /// the error of the XML, a click away from its line.
+    fn form_ui(&mut self, ui: &mut Ui, r: Rect, dark: bool) -> Option<Click> {
+        let mut click = None;
+        let mut top = r.y + 16.0;
+        if let Some(e) = &self.form_error {
+            let msg = glove_config::tr!("Linha {}, coluna {}: {}", e.line, e.col, e.msg).to_string();
+            let br = Rect::new(r.x + 16.0, top, r.w - 32.0, 30.0);
+            let hit = ui.hit(br);
+            let bg = if dark { rgba(90, 36, 36, 255) } else { rgba(253, 228, 228, 255) };
+            let fg = if dark { rgba(255, 190, 190, 255) } else { rgba(170, 30, 30, 255) };
+            ui.c.fill(rrect(br.x, br.y, br.w, br.h, 6.0), &solid(bg));
+            let m = ui.fonts.ellipsize(&msg, 12.0, false, br.w - 20.0);
+            ui.fonts.draw(ui.c, &m, br.x + 10.0, br.y + 19.0, 12.0, false, fg);
+            if hit.clicked {
+                click = Some(Click::Line(e.line, e.col));
+            }
+            top += 40.0;
+        }
+        let Some(form) = &mut self.form else {
+            return click;
+        };
+        // The window: the body of the theme, a thin title bar with the title of the screen.
+        let t = ui.theme.clone();
+        let wr = Rect::new(r.x + 16.0, top, r.w - 32.0, (r.y + r.h - 16.0 - top).max(60.0));
+        let bar = 26.0;
+        ui.c.fill(rrect(wr.x, wr.y, wr.w, wr.h, 8.0), &solid(t.body_a));
+        ui.c.stroke(rrect(wr.x + 0.5, wr.y + 0.5, wr.w - 1.0, wr.h - 1.0, 8.0), &solid(t.separator), 1.0);
+        ui.c.fill_rect(wr.x + 1.0, wr.y + bar, wr.w - 2.0, 1.0, &solid(t.separator));
+        for (i, c) in [t.close, t.minimize, t.zoom].iter().enumerate() {
+            ui.c.fill(glove_ui::paint::draw::circle(wr.x + 16.0 + i as f32 * 18.0, wr.y + bar / 2.0, 5.5), &solid(*c));
+        }
+        let title = ui.fonts.ellipsize(form.title(), 12.5, true, wr.w - 140.0);
+        let tw = ui.fonts.measure(&title, 12.5, true);
+        ui.fonts.draw(ui.c, &title, wr.x + (wr.w - tw) / 2.0, wr.y + 17.0, 12.5, true, t.title_text);
+        let body = Rect::new(wr.x + 1.0, wr.y + bar + 1.0, wr.w - 2.0, wr.h - bar - 2.0);
+        ui.area(body, |ui| form.show(ui));
+        click
+    }
+
     /// Draws the preview in `r`; a link clicked is given back.
     pub fn ui(&mut self, ui: &mut Ui, r: Rect, path: &Path, mono: &glove_ui::paint::Fonts, dark: bool, bg: Color) -> Option<Click> {
         let fg = if dark { rgba(220, 222, 226, 255) } else { rgba(30, 32, 36, 255) };
@@ -393,8 +454,14 @@ impl Preview {
             clip = [clip[0].max(o[0]), clip[1].max(o[1]), clip[2].min(o[2]), clip[3].min(o[3])];
         }
         ui.c.set_clip(Some(clip));
+        if self.kind == Kind::Form {
+            let c = self.form_ui(ui, r, dark);
+            ui.c.set_clip(old);
+            return c;
+        }
         let mut click = None;
         match self.kind {
+            Kind::Form => {}
             Kind::Picture | Kind::Svg => {
                 // As big as fits (no bigger than twice its size), in the middle.
                 let k = ui.c.scale;
