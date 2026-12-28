@@ -18,6 +18,7 @@ const DETACHED: &str = "GLOVE_CODE_DETACHED";
 const REQUEST: &str = "GLOVE_CODE_REQUEST";
 
 pub fn main() {
+    user_bin_in_path();
     // The built-in language servers (started by the window itself).
     if std::env::var("GLOVE_CODE_SERVER").is_ok_and(|v| v == "spring-properties") {
         core::springls::serve();
@@ -177,4 +178,21 @@ fn listen() -> Option<UnixListener> {
     };
     let _ = l.set_nonblocking(true);
     Some(l)
+}
+
+/// The programs of the person (~/.local/bin: the npm set up by Ferramentas para Programar,
+/// pip --user) come before the system's, for the terminal and the creators of projects,
+/// even when the session started before that folder existed.
+fn user_bin_in_path() {
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let bin = std::path::PathBuf::from(home).join(".local/bin");
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if !bin.is_dir() || std::env::split_paths(&path).any(|p| p == bin) {
+        return;
+    }
+    let joined = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&path)));
+    if let Ok(p) = joined {
+        // At the start, before any thread.
+        unsafe { std::env::set_var("PATH", p) };
+    }
 }

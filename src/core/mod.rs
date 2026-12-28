@@ -36,6 +36,7 @@ pub mod session;
 pub mod snippets;
 pub mod settings;
 pub mod springls;
+pub mod stacks;
 pub mod store;
 pub mod syntax;
 pub mod tasks;

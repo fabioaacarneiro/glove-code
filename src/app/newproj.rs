@@ -4,6 +4,7 @@
 
 use crate::core::java::{self, FileKind, Initializr, Kind, NewProject};
 use crate::core::rustproj::{self, RustKind, RUST_KINDS};
+use crate::core::stacks::{self, Back, Lang, Script};
 use crate::core::web::{self, Creator, WebOptions};
 use glove_config::tr;
 use glove_ui::paint::draw::{rgba, rrect, solid};
@@ -28,24 +29,79 @@ const WEB: usize = 4;
 const FULL: usize = 5;
 /// After the web ones: Rust (a program, a library, a Glove app, a Glove Forms app).
 const RUST: usize = 6;
-const PAGES: usize = 7;
+/// A back-end of another language (stacks.rs), a full stack with one, a plain program.
+const BACK: usize = 7;
+const FULL_WITH: usize = 8;
+const SCRIPT: usize = 9;
 
-fn page_name(i: usize) -> &'static str {
-    match i {
-        WEB => tr!("Projeto Web"),
-        FULL => tr!("Full stack"),
-        RUST => tr!("Projeto Rust"),
-        _ => kind_name(KINDS[i]),
+/// A kind of project of a language, as the menu Tipo shows it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Ty {
+    /// One of KINDS.
+    Java(usize),
+    JavaFull,
+    Front,
+    Back,
+    Full,
+    /// One of RUST_KINDS.
+    Rust(usize),
+    Script,
+}
+
+/// The kinds of a language, in the order of its menu.
+fn types(l: Lang) -> Vec<Ty> {
+    let mut v = match l {
+        Lang::Java => vec![Ty::Java(0), Ty::Java(1), Ty::Java(2), Ty::Java(3), Ty::JavaFull],
+        Lang::Js => vec![Ty::Front, Ty::Back, Ty::Full],
+        Lang::Rust => (0..RUST_KINDS.len()).map(Ty::Rust).chain([Ty::Back, Ty::Full]).collect(),
+        _ => vec![Ty::Script, Ty::Back, Ty::Full],
+    };
+    // The full stacks need the Node.js for their front-end.
+    if web::node_version().is_none() {
+        v.retain(|t| !matches!(t, Ty::Full | Ty::JavaFull | Ty::Front));
+    }
+    v
+}
+
+fn ty_name(t: Ty) -> &'static str {
+    match t {
+        Ty::Java(i) => match KINDS[i] {
+            Kind::Plain => tr!("Java simples"),
+            Kind::Maven => "Maven",
+            Kind::Gradle => "Gradle",
+            Kind::Spring => "Spring Boot",
+        },
+        Ty::JavaFull | Ty::Full => tr!("Full stack"),
+        Ty::Front => tr!("Front-end (web)"),
+        Ty::Back => tr!("Back-end (API web)"),
+        Ty::Rust(i) => rust_name(RUST_KINDS[i]),
+        Ty::Script => tr!("Programa"),
     }
 }
 
-fn page_note(i: usize) -> &'static str {
-    match i {
-        WEB => tr!("Next.js, Vite (React, Vue, Svelte…), Angular, SvelteKit ou Nuxt."),
-        FULL => tr!("Spring Boot em backend/ e um front-end em frontend/, ligados."),
-        RUST => tr!("Programa, biblioteca, app do Glove ou app com Glove Forms."),
-        _ => kind_note(KINDS[i]),
+/// The page of the old wizard that a kind is.
+fn ty_page(t: Ty) -> usize {
+    match t {
+        Ty::Java(i) => i,
+        Ty::JavaFull => FULL,
+        Ty::Front => WEB,
+        Ty::Back => BACK,
+        Ty::Full => FULL_WITH,
+        Ty::Rust(_) => RUST,
+        Ty::Script => SCRIPT,
     }
+}
+
+/// A folder name the tools of every language take.
+fn plain_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Ferramentas para Programar (the Welcome of Glove), where the languages are installed.
+fn open_dev_tools() -> bool {
+    let me = std::env::current_exe().ok();
+    let sib = me.as_ref().and_then(|p| p.parent()).map(|d| d.join("glove-welcome")).filter(|p| p.is_file());
+    std::process::Command::new(sib.unwrap_or_else(|| PathBuf::from("glove-welcome"))).arg("--developer").spawn().is_ok()
 }
 
 /// What the app runs in the terminal for a web project: the command line, the folder it
@@ -55,6 +111,12 @@ pub enum WebJob {
     Web(WebOptions),
     /// The back-end is created already (in `dir/backend`).
     Full { dir: PathBuf, front: WebOptions, package: String },
+    /// A back-end or a program of another language: `cmd` runs in `run_dir`, then `back`
+    /// is set (what its creator made) and `run` saved as the way to run it.
+    Setup { run_dir: PathBuf, cmd: String, dir: PathBuf, back: Option<Back>, run: Option<String>, open: PathBuf },
+    /// A full stack with a back-end of stacks.rs: the front-end, then the setup of the
+    /// back-end (its files are in `dir/backend` already, unless its creator makes them).
+    FullWith { dir: PathBuf, front: WebOptions, back: Back, pm: String },
 }
 
 impl WebJob {
@@ -62,6 +124,14 @@ impl WebJob {
         match self {
             WebJob::Web(o) => (o.parent.clone(), web::command(o)),
             WebJob::Full { dir, front, .. } => (dir.clone(), web::command(front)),
+            WebJob::Setup { run_dir, cmd, .. } => (run_dir.clone(), cmd.clone()),
+            WebJob::FullWith { dir, front, back, pm } => {
+                let mut line = web::command(front);
+                if let Some(setup) = back.setup("backend", pm) {
+                    line = if back.made_by_creator() { format!("{line} && {setup}") } else { format!("{line} && cd backend && {setup}") };
+                }
+                (dir.clone(), line)
+            }
         }
     }
 
@@ -77,16 +147,27 @@ impl WebJob {
                 web::wire_full_stack(dir, front.creator, package, &front.pm)?;
                 Ok((dir.clone(), dir.join("README.md")))
             }
+            WebJob::Setup { dir, back, run, open, .. } => {
+                if let Some(b) = back {
+                    b.after(dir)?;
+                }
+                if let Some(r) = run {
+                    stacks::save_run(dir, tr!("Rodar"), r)?;
+                }
+                if !dir.join(".git").exists() {
+                    let _ = std::process::Command::new("git").args(["init", "-q"]).current_dir(dir).status();
+                }
+                Ok((dir.clone(), open.clone()))
+            }
+            WebJob::FullWith { dir, front, back, pm } => {
+                web::after_create(front)?;
+                web::wire_full_stack_with(dir, front.creator, *back, pm)?;
+                if !dir.join(".git").exists() {
+                    let _ = std::process::Command::new("git").args(["init", "-q"]).current_dir(dir).status();
+                }
+                Ok((dir.clone(), dir.join("README.md")))
+            }
         }
-    }
-}
-
-fn kind_name(k: Kind) -> &'static str {
-    match k {
-        Kind::Plain => tr!("Projeto Java"),
-        Kind::Maven => tr!("Projeto Maven"),
-        Kind::Gradle => tr!("Projeto Gradle"),
-        Kind::Spring => tr!("Spring Boot"),
     }
 }
 
@@ -166,6 +247,17 @@ pub struct ProjectWin {
     full_rx: Option<Receiver<Result<WebJob, String>>>,
     /// The Rust page: which of RUST_KINDS.
     rust_kind: usize,
+    /// The languages installed (the side bar), when they were looked for, the one chosen.
+    langs: Vec<Lang>,
+    langs_at: std::time::Instant,
+    lang: Lang,
+    /// The kind chosen in each language (index in its `types`), and its back-end.
+    ty: [usize; 7],
+    back: [usize; 7],
+    /// What the language chosen lacks (looked for once per language).
+    missing: Option<(Lang, Option<&'static str>)>,
+    /// Ferramentas para Programar could not be opened.
+    tools_error: bool,
 }
 
 /// A path with the home as `~`.
@@ -231,6 +323,52 @@ impl ProjectWin {
             full_rx: None,
             rust_kind: 3,
             node: web::node_version(),
+            langs: stacks::installed(),
+            langs_at: std::time::Instant::now(),
+            lang: Lang::Java,
+            // Java: Maven; Rust: the Glove Forms app (the kinds of before).
+            ty: [1, 0, 0, 3, 0, 0, 0],
+            back: [0; 7],
+            missing: None,
+            tools_error: false,
+        }
+        .with_first_lang()
+    }
+
+    fn with_first_lang(mut self) -> Self {
+        if !self.langs.contains(&self.lang) {
+            if let Some(l) = self.langs.first() {
+                self.lang = *l;
+            }
+        }
+        self.sync_kind();
+        self
+    }
+
+    fn lang_i(&self) -> usize {
+        stacks::LANGS.iter().position(|l| *l == self.lang).unwrap_or(0)
+    }
+
+    fn cur_ty(&self) -> Option<Ty> {
+        let t = types(self.lang);
+        t.get(self.ty[self.lang_i()].min(t.len().saturating_sub(1))).copied()
+    }
+
+    fn cur_back(&self) -> Back {
+        let b = self.lang.backs();
+        let js = Lang::Js.backs();
+        // The full stack of Java has Spring; that of JavaScript the back-ends of Node.
+        let b = if b.is_empty() { js } else { b };
+        b[self.back[self.lang_i()].min(b.len() - 1)]
+    }
+
+    /// The page of the old wizard from the language and its kind.
+    fn sync_kind(&mut self) {
+        if let Some(t) = self.cur_ty() {
+            self.kind = ty_page(t);
+            if let Ty::Rust(i) = t {
+                self.rust_kind = i;
+            }
         }
     }
 
@@ -261,7 +399,7 @@ impl ProjectWin {
     /// The fields of the front-end (the web page and the full stack).
     fn web_fields(&mut self, ui: &mut Ui, lw: f32) {
         let names: Vec<String> = web::CREATORS.iter().map(|c| c.name().to_string()).collect();
-        ui.form_row(if self.kind == FULL { tr!("Front-end") } else { tr!("Criador") }, lw, |ui| {
+        ui.form_row(if self.kind == FULL || self.kind == FULL_WITH { tr!("Front-end") } else { tr!("Criador") }, lw, |ui| {
             ui.popup(&mut self.creator, &names, 160.0);
         });
         let c = web::CREATORS[self.creator];
@@ -372,24 +510,51 @@ impl ProjectWin {
         let dim = if dark { rgba(150, 154, 160, 255) } else { rgba(110, 114, 120, 255) };
         ui.c.fill_rect(0.0, 0.0, side, h, &solid(side_bg));
         ui.c.vline(side, 0.0, h, if dark { rgba(18, 18, 20, 255) } else { rgba(210, 212, 216, 255) });
-        for i in 0..PAGES {
-            let gap = if i >= RUST { 20.0 } else if i >= WEB { 10.0 } else { 0.0 };
-            let r = Rect::new(8.0, 10.0 + i as f32 * 52.0 + gap, side - 16.0, 48.0);
+        // The languages installed: one installed now (by Ferramentas para Programar) comes
+        // in by itself.
+        if self.langs_at.elapsed() > std::time::Duration::from_secs(3) {
+            self.langs = stacks::installed();
+            self.langs_at = std::time::Instant::now();
+            self.node = web::node_version();
+            if !self.langs.contains(&self.lang) {
+                if let Some(l) = self.langs.first() {
+                    self.lang = *l;
+                }
+            }
+        }
+        let busy = self.working.is_some() || self.full_rx.is_some();
+        let mut y = 10.0;
+        for l in self.langs.clone() {
+            let r = Rect::new(8.0, y, side - 16.0, 48.0);
+            y += 52.0;
             let hit = ui.hit(r);
-            if i == self.kind {
+            if l == self.lang {
                 ui.c.fill(rrect(r.x, r.y, r.w, r.h, 6.0), &solid(sel));
             } else if hit.hover {
                 ui.c.fill(rrect(r.x, r.y, r.w, r.h, 6.0), &solid(rgba(128, 128, 128, 30)));
             }
-            ui.fonts.draw(ui.c, page_name(i), r.x + 10.0, r.y + 19.0, 13.0, true, text);
-            let note = ui.fonts.ellipsize(page_note(i), 11.0, false, r.w - 20.0);
+            ui.fonts.draw(ui.c, l.name(), r.x + 10.0, r.y + 19.0, 13.0, true, text);
+            let note = ui.fonts.ellipsize(l.note(), 11.0, false, r.w - 20.0);
             ui.fonts.draw(ui.c, &note, r.x + 10.0, r.y + 37.0, 11.0, false, dim);
-            if hit.clicked && self.working.is_none() && self.full_rx.is_none() {
-                self.kind = i;
+            if hit.clicked && !busy {
+                self.lang = l;
                 self.error = None;
             }
         }
-        if self.kind() == Kind::Spring && self.kind != WEB && self.kind != RUST {
+        // The other languages: installed by Ferramentas para Programar.
+        let r = Rect::new(8.0, y + 6.0, side - 16.0, 40.0);
+        let hit = ui.hit(r);
+        if hit.hover {
+            ui.c.fill(rrect(r.x, r.y, r.w, r.h, 6.0), &solid(rgba(128, 128, 128, 30)));
+        }
+        ui.fonts.draw(ui.c, tr!("+ Outras linguagens…"), r.x + 10.0, r.y + 17.0, 12.5, false, ui.theme.accent);
+        let n = ui.fonts.ellipsize(if self.tools_error { tr!("Instale pelo gerenciador de pacotes.") } else { tr!("Ferramentas para Programar") }, 11.0, false, r.w - 20.0);
+        ui.fonts.draw(ui.c, &n, r.x + 10.0, r.y + 33.0, 11.0, false, dim);
+        if hit.clicked {
+            self.tools_error = !open_dev_tools();
+        }
+        self.sync_kind();
+        if self.kind() == Kind::Spring && self.kind <= FULL && self.kind != WEB {
             self.ask_metadata();
         }
         if let Some(rx) = &self.full_rx {
@@ -409,9 +574,45 @@ impl ProjectWin {
         let fresh = std::mem::take(&mut self.fresh);
         let mut list_rect = None;
         let web_page = page == WEB;
+        let lang = self.lang;
+        let tys = types(lang);
+        let li = self.lang_i();
+        let no_langs = self.langs.is_empty();
         ui.area(body, |ui| {
-            ui.heading(page_name(page));
+            if no_langs {
+                ui.heading(tr!("Novo Projeto"));
+                ui.small_wrapped(tr!("Nenhuma linguagem instalada. Instale as que for usar em Ferramentas para Programar (à esquerda): elas aparecem aqui."));
+                return;
+            }
+            ui.heading(&tr!("Projeto {}", lang.name()));
             ui.space(4.0);
+            ui.form_row(tr!("Tipo"), lw, |ui| {
+                let names: Vec<String> = tys.iter().map(|t| ty_name(*t).to_string()).collect();
+                let mut i = self.ty[li].min(names.len().saturating_sub(1));
+                ui.popup(&mut i, &names, 200.0);
+                if i != self.ty[li] {
+                    self.ty[li] = i;
+                    self.error = None;
+                }
+            });
+            if let Some(t) = tys.get(self.ty[li]) {
+                let note = match t {
+                    Ty::Java(i) => kind_note(KINDS[*i]),
+                    Ty::JavaFull => tr!("Spring Boot em backend/ e um front-end em frontend/, ligados."),
+                    Ty::Front => tr!("Next.js, Vite (React, Vue, Svelte…), Angular, SvelteKit ou Nuxt."),
+                    Ty::Back => tr!("Uma API que responde em /api, na porta 8080."),
+                    Ty::Full => tr!("O back-end em backend/ e um front-end em frontend/, ligados."),
+                    Ty::Rust(i) => rust_note(RUST_KINDS[*i]),
+                    Ty::Script => Script::of(lang).map_or("", |s| s.note()),
+                };
+                ui.form_note(lw, note);
+            }
+            if self.missing.map(|m| m.0) != Some(lang) {
+                self.missing = Some((lang, lang.missing()));
+            }
+            if let Some((_, Some(m))) = self.missing {
+                ui.form_note(lw, m);
+            }
             ui.form_row(tr!("Nome do projeto"), lw, |ui| {
                 let before = self.name.clone();
                 let r = ui.alloc(260.0, 22.0);
@@ -435,26 +636,27 @@ impl ProjectWin {
                 self.web_fields(ui, lw);
                 return;
             }
-            if page == RUST {
-                ui.form_row(tr!("Tipo"), lw, |ui| {
-                    let names: Vec<&str> = RUST_KINDS.iter().map(|k| rust_name(*k)).collect();
-                    ui.radio_group(&mut self.rust_kind, &names);
+            if page == RUST || page == SCRIPT {
+                return;
+            }
+            if page == BACK || page == FULL_WITH {
+                let backs = if lang.backs().is_empty() { Lang::Js.backs() } else { lang.backs() };
+                let names: Vec<String> = backs.iter().map(|b| b.name().to_string()).collect();
+                ui.form_row(if page == FULL_WITH { tr!("Back-end") } else { tr!("Framework") }, lw, |ui| {
+                    ui.popup(&mut self.back[li], &names, 160.0);
                 });
-                let k = RUST_KINDS[self.rust_kind.min(RUST_KINDS.len() - 1)];
-                // The note in lines that fit after the labels column.
-                let max = body.w - lw - 24.0;
-                let mut line = String::new();
-                for word in rust_note(k).split_whitespace() {
-                    let test = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-                    if ui.fonts.measure(&test, 11.0, false) > max && !line.is_empty() {
-                        ui.form_note(lw, &line);
-                        line = word.to_string();
-                    } else {
-                        line = test;
-                    }
+                let b = backs[self.back[li].min(backs.len() - 1)];
+                ui.form_note(lw, b.note());
+                if page == FULL_WITH {
+                    self.web_fields(ui, lw);
+                } else if lang == Lang::Js {
+                    let pms: Vec<String> = self.pms.iter().map(|p| p.to_string()).collect();
+                    ui.form_row(tr!("Pacotes com"), lw, |ui| {
+                        ui.popup(&mut self.pm, &pms, 100.0);
+                    });
                 }
-                if !line.is_empty() {
-                    ui.form_note(lw, &line);
+                if page == BACK {
+                    ui.form_note(lw, &tr!("Para rodar: {}", b.run(self.pms.get(self.pm).copied().unwrap_or("npm"))));
                 }
                 return;
             }
@@ -618,6 +820,10 @@ impl ProjectWin {
     fn start(&mut self) {
         let kind = self.kind();
         let name = self.name.trim().to_string();
+        if self.kind == SCRIPT || self.kind == BACK || self.kind == FULL_WITH {
+            self.start_other(name);
+            return;
+        }
         if self.kind == RUST {
             let k = RUST_KINDS[self.rust_kind.min(RUST_KINDS.len() - 1)];
             if !rustproj::valid_crate(&name) {
@@ -702,6 +908,99 @@ impl ProjectWin {
             let _ = tx.send(java::create(&np));
         });
         self.working = Some(rx);
+    }
+}
+
+impl ProjectWin {
+    /// A program, a back-end or a full stack of stacks.rs.
+    fn start_other(&mut self, name: String) {
+        let lang = self.lang;
+        let pm = self.pms.get(self.pm).copied().unwrap_or("npm").to_string();
+        let ok = match (self.kind, lang) {
+            (FULL_WITH, _) | (_, Lang::Js) => !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_.".contains(c)),
+            (_, Lang::Rust) => rustproj::valid_crate(&name),
+            _ => plain_name(&name),
+        };
+        if !ok {
+            self.error = Some(if self.kind == FULL_WITH || lang == Lang::Js { tr!("O nome de um projeto web só pode ter letras minúsculas, números, - _ e .") } else { tr!("O nome do projeto começa com uma letra e só tem letras, números, - e _.") }.to_string());
+            return;
+        }
+        let parent = PathBuf::from(self.parent.trim());
+        let dir = parent.join(&name);
+        if dir.exists() && std::fs::read_dir(&dir).map(|mut d| d.next().is_some()).unwrap_or(true) {
+            self.error = Some(tr!("Já existe uma pasta {} com arquivos: escolha outro nome.", name).to_string());
+            return;
+        }
+        self.error = None;
+        let job = match self.kind {
+            SCRIPT => {
+                let Some(sc) = Script::of(lang) else { return };
+                if let Err(e) = stacks::write_files(&dir, &sc.files(&name)) {
+                    self.error = Some(e);
+                    return;
+                }
+                let run = match sc {
+                    Script::Go => "go run .",
+                    Script::Python => ".venv/bin/python main.py",
+                    Script::Php => "php main.php",
+                    Script::Ruby => "ruby main.rb",
+                };
+                let open = dir.join(sc.main_file());
+                match sc.setup() {
+                    Some(cmd) => WebJob::Setup { run_dir: dir.clone(), cmd, dir, back: None, run: Some(run.into()), open },
+                    None => {
+                        let j = WebJob::Setup { run_dir: dir.clone(), cmd: String::new(), dir, back: None, run: Some(run.into()), open };
+                        let (tx, rx) = mpsc::channel();
+                        let _ = tx.send(j.finish());
+                        self.working = Some(rx);
+                        return;
+                    }
+                }
+            }
+            BACK => {
+                let b = self.cur_back();
+                let open = dir.join(b.main_file());
+                let run = Some(b.run(&pm));
+                if b.made_by_creator() {
+                    let cmd = b.setup(&name, &pm).unwrap_or_default();
+                    WebJob::Setup { run_dir: parent, cmd, dir, back: Some(b), run, open }
+                } else {
+                    if let Err(e) = stacks::write_files(&dir, &b.files(&name)) {
+                        self.error = Some(e);
+                        return;
+                    }
+                    match b.setup(&name, &pm) {
+                        Some(cmd) => WebJob::Setup { run_dir: dir.clone(), cmd, dir, back: Some(b), run, open },
+                        None => {
+                            let j = WebJob::Setup { run_dir: dir.clone(), cmd: String::new(), dir, back: Some(b), run, open };
+                            let (tx, rx) = mpsc::channel();
+                            let _ = tx.send(j.finish());
+                            self.working = Some(rx);
+                            return;
+                        }
+                    }
+                }
+            }
+            _ => {
+                let b = self.cur_back();
+                if let Err(e) = std::fs::create_dir_all(&dir) {
+                    self.error = Some(e.to_string());
+                    return;
+                }
+                if !b.made_by_creator() {
+                    if let Err(e) = stacks::write_files(&dir.join("backend"), &b.files("backend")) {
+                        self.error = Some(e);
+                        return;
+                    }
+                }
+                let mut front = self.web_options("frontend", &dir);
+                front.git = false;
+                WebJob::FullWith { dir, front, back: b, pm }
+            }
+        };
+        let (tx, rx) = mpsc::channel();
+        let _ = tx.send(Ok(job));
+        self.full_rx = Some(rx);
     }
 }
 

@@ -281,9 +281,31 @@ pub fn main_file(o: &WebOptions) -> PathBuf {
 /// front-end): the proxy of `/api` to the port 8080, the CORS of Spring in the `dev`
 /// profile, an example endpoint, and "Rodar tudo" in `.glove/code/run.json`.
 pub fn wire_full_stack(dir: &Path, front: Creator, package: &str, pm: &str) -> Result<(), String> {
-    let fe = dir.join("frontend");
     let be = dir.join("backend");
-    let api = "http://localhost:8080";
+    wire_proxy(dir, front)?;
+    spring_side(&be, front, package)?;
+    let back = if be.join("mvnw").is_file() {
+        "./mvnw spring-boot:run -Dspring-boot.run.profiles=dev".to_string()
+    } else if be.join("gradlew").is_file() {
+        "./gradlew bootRun --args='--spring.profiles.active=dev'".to_string()
+    } else {
+        "mvn spring-boot:run -Dspring-boot.run.profiles=dev".to_string()
+    };
+    wire_rest(dir, front, "Spring Boot", &back, pm)
+}
+
+/// Wires a full stack with another back-end (stacks.rs) in `dir/backend`: the proxy of the
+/// front-end, what its creator made set for /api, "Rodar tudo" and the README.
+pub fn wire_full_stack_with(dir: &Path, front: Creator, back: crate::core::stacks::Back, pm: &str) -> Result<(), String> {
+    wire_proxy(dir, front)?;
+    back.after(&dir.join("backend"))?;
+    wire_rest(dir, front, back.name(), &back.run(pm), pm)
+}
+
+/// The development server of the front-end passes `/api` on to the back-end (port 8080).
+fn wire_proxy(dir: &Path, front: Creator) -> Result<(), String> {
+    let fe = dir.join("frontend");
+    let api = format!("http://localhost:{}", crate::core::stacks::API_PORT);
     // The proxy of the development server.
     match front {
         Creator::Next => {
@@ -328,7 +350,11 @@ pub fn wire_full_stack(dir: &Path, front: Creator, package: &str, pm: &str) -> R
             }
         }
     }
-    // Spring: the example endpoint and the CORS of the dev profile.
+    Ok(())
+}
+
+/// Spring: the example endpoint and the CORS of the dev profile.
+fn spring_side(be: &Path, front: Creator, package: &str) -> Result<(), String> {
     let pkg_dir = be.join("src/main/java").join(package.replace('.', "/"));
     std::fs::create_dir_all(&pkg_dir).map_err(|e| e.to_string())?;
     let port = front.port();
@@ -346,14 +372,13 @@ pub fn wire_full_stack(dir: &Path, front: Creator, package: &str, pm: &str) -> R
         ),
     )
     .map_err(|e| e.to_string())?;
-    // "Rodar tudo": the back-end with the dev profile and the development server.
-    let back = if be.join("mvnw").is_file() {
-        "./mvnw spring-boot:run -Dspring-boot.run.profiles=dev".to_string()
-    } else if be.join("gradlew").is_file() {
-        "./gradlew bootRun --args='--spring.profiles.active=dev'".to_string()
-    } else {
-        "mvn spring-boot:run -Dspring-boot.run.profiles=dev".to_string()
-    };
+    Ok(())
+}
+
+/// "Rodar tudo" (the back-end and the development server), the README and the .gitignore.
+fn wire_rest(dir: &Path, front: Creator, back_name: &str, back: &str, pm: &str) -> Result<(), String> {
+    let port = front.port();
+    let back = back.to_string();
     let front_cmd = format!("{pm} run dev");
     let mut confs = crate::core::runconf::RunConfigs::load(dir);
     confs.compounds.retain(|c| c.name != run_all());
@@ -373,13 +398,13 @@ pub fn wire_full_stack(dir: &Path, front: Creator, package: &str, pm: &str) -> R
             format!(
                 "# {}\n\n{}\n",
                 dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                tr!("- `backend/`: Spring Boot (porta 8080), com a API em `/api`.\n- `frontend/`: {} (porta {}); o servidor de desenvolvimento repassa `/api` ao back-end.\n\nNo Glove Code: PROJETO ▸ {} liga os dois.", front.name(), port, run_all())
+                tr!("- `backend/`: {} (porta 8080), com a API em `/api`.\n- `frontend/`: {} (porta {}); o servidor de desenvolvimento repassa `/api` ao back-end.\n\nNo Glove Code: PROJETO ▸ {} liga os dois.", back_name, front.name(), port, run_all())
             ),
         );
     }
     let gi = dir.join(".gitignore");
     if !gi.exists() {
-        let _ = std::fs::write(gi, "node_modules/\ntarget/\nbuild/\n.next/\ndist/\n.glove/\n");
+        let _ = std::fs::write(gi, "node_modules/\ntarget/\nbuild/\n.next/\ndist/\n.venv/\n__pycache__/\nvendor/\n.glove/\n");
     }
     Ok(())
 }
