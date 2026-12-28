@@ -93,76 +93,81 @@ fn main() {{
         )),
         RustKind::GloveForms => {
             out.push((
-                "telas/principal.gform".into(),
+                "screens/main.gform".into(),
                 format!(
-                    r#"<tela titulo="{title}" margem="20">
-  <titulo texto="{title}"/>
-  <pequeno texto="Esta tela é o arquivo telas/principal.gform: mude o XML e rode de novo."/>
-  <espaco tamanho="8"/>
-  <grade colunas="2" largura-rotulo="90" espaco="6">
-    <rotulo texto="Nome:"/>   <campo id="nome" largura="240"/>
-    <rotulo texto="E-mail:"/> <campo id="email" largura="240"/>
-    <rotulo texto="Plano:"/>  <menu id="plano" itens="Grátis|Pessoal|Empresa" largura="160"/>
-  </grade>
-  <espaco tamanho="6"/>
-  <caixa id="avisos" texto="Receber avisos" marcado="sim"/>
-  <espaco tamanho="10"/>
-  <rotulo id="estado" texto="" cor="tema.acento"/>
-  <linha espaco="8">
-    <botao id="limpar" texto="Limpar"/>
-    <botao id="salvar" texto="Salvar" padrao="sim"/>
-  </linha>
-</tela>
+                    r#"<!-- The screen of the app. Open it in Glove Forms (or in the Design tab of Glove Code)
+     to draw it: each component is held by its anchors (top, bottom, start, end) to the
+     parent or to another component, as in the ConstraintLayout of Android. -->
+<screen title="{title}" width="460" height="360" min-width="360" min-height="300" padding="0">
+  <constraints width="fill" height="fill" padding="20">
+    <title id="heading" text="{title}" top="parent.top" start="parent.start"/>
+    <small id="hint" text="Esta tela é o arquivo screens/main.gform: mude e rode de novo."
+           top="heading.bottom" start="parent.start" end="parent.end" width="match" margin-top="4"/>
+    <label id="name-label" text="Nome:" baseline="name" start="parent.start"/>
+    <field id="name" top="hint.bottom" start="parent.start" end="parent.end" width="match"
+           margin-top="16" margin-start="80"/>
+    <label id="email-label" text="E-mail:" baseline="email" start="parent.start"/>
+    <field id="email" top="name.bottom" start="name.start" end="parent.end" width="match" margin-top="8"/>
+    <checkbox id="news" text="Receber avisos" top="email.bottom" start="name.start" margin-top="12"/>
+    <label id="status" text="" color="theme.accent" top="news.bottom" start="name.start" margin-top="12"/>
+    <button id="clear" text="Limpar" bottom="parent.bottom" end="save.start" margin-end="8"/>
+    <button id="save" text="Salvar" default="yes" bottom="parent.bottom" end="parent.end"/>
+  </constraints>
+</screen>
 "#
                 ),
             ));
             out.push((
                 "src/main.rs".into(),
                 format!(
-                    r#"//! {title}: a tela vem de telas/principal.gform (Glove Forms), e o código fala com ela
-//! pelos ids.
+                    r#"//! {title}: the screen comes from screens/main.gform (Glove Forms), and the code talks to it
+//! by the ids of its components.
 
 use glove_ui::form::Form;
 use glove_ui::{{run, App, Ui, WindowOptions}};
 
-/// A tela: a do arquivo, se ele estiver ao lado (durante o desenvolvimento, mudar o XML não
-/// pede compilar de novo, só rodar); senão, a que foi embutida no programa.
-fn tela() -> Form {{
-    let arquivo = concat!(env!("CARGO_MANIFEST_DIR"), "/telas/principal.gform");
-    match Form::load(arquivo) {{
+/// The screen: the file's, if it is beside the program (while developing, changing the XML
+/// needs no build, only a new run); otherwise the one built into the program.
+fn screen() -> Form {{
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/screens/main.gform");
+    match Form::load(file) {{
         Ok(f) => f,
-        Err(e) if std::path::Path::new(arquivo).exists() => {{
-            eprintln!("telas/principal.gform:{{e}}");
+        Err(e) if std::path::Path::new(file).exists() => {{
+            eprintln!("screens/main.gform:{{e}}");
             std::process::exit(1);
         }}
-        Err(_) => Form::parse(include_str!("../telas/principal.gform")).expect("a tela embutida"),
+        Err(_) => Form::parse(include_str!("../screens/main.gform")).expect("the built-in screen"),
     }}
 }}
 
 struct {app} {{
-    tela: Form,
+    screen: Form,
 }}
 
 impl App for {app} {{
     fn ui(&mut self, ui: &mut Ui) {{
-        self.tela.show(ui);
-        if self.tela.clicked("salvar") {{
-            let nome = self.tela.text("nome").trim().to_string();
-            let msg = if nome.is_empty() {{ "Falta o nome.".to_string() }} else {{ format!("Salvo: {{nome}}") }};
-            self.tela.set_text("estado", &msg);
+        self.screen.show(ui);
+        if self.screen.clicked("save") {{
+            let name = self.screen.text("name").trim().to_string();
+            let msg = if name.is_empty() {{ "Falta o nome.".to_string() }} else {{ format!("Salvo: {{name}}") }};
+            self.screen.set_text("status", &msg);
         }}
-        if self.tela.clicked("limpar") {{
-            self.tela.set_text("nome", "");
-            self.tela.set_text("email", "");
-            self.tela.set_text("estado", "");
+        if self.screen.clicked("clear") {{
+            self.screen.set_text("name", "");
+            self.screen.set_text("email", "");
+            self.screen.set_text("status", "");
         }}
     }}
 }}
 
 fn main() {{
-    let tela = tela();
-    let opts = WindowOptions {{ title: tela.title().to_string(), app_id: "app.{ident}".into(), size: (440, 340), fixed: false, min_size: None }};
-    if let Err(e) = run(opts, {app} {{ tela }}) {{
+    let screen = screen();
+    // The window the <screen> asks for: its size, its minimum and whether it can be resized.
+    let win = screen.window();
+    let size = win.size.map_or((460, 360), |(w, h)| (w as u32, h as u32));
+    let min_size = win.min.map(|(w, h)| (w as u32, h as u32));
+    let opts = WindowOptions {{ title: screen.title().to_string(), app_id: "app.{ident}".into(), size, fixed: !win.resizable, min_size }};
+    if let Err(e) = run(opts, {app} {{ screen }}) {{
         eprintln!("{{e}}");
     }}
 }}
@@ -200,7 +205,7 @@ pub fn create(kind: RustKind, name: &str, parent: &Path) -> Result<(PathBuf, Pat
     // A repository, like cargo new (without git, the project is created all the same).
     let _ = std::process::Command::new("git").arg("init").arg("-q").current_dir(&dir).status();
     let open = match kind {
-        RustKind::GloveForms => dir.join("telas/principal.gform"),
+        RustKind::GloveForms => dir.join("screens/main.gform"),
         RustKind::Lib => dir.join("src/lib.rs"),
         _ => dir.join("src/main.rs"),
     };
@@ -231,10 +236,12 @@ mod tests {
             assert!(open.is_file(), "{open:?}");
         }
         // A tela gerada abre no Glove Forms do glove-ui.
-        let gform = std::fs::read_to_string(base.join("tela/telas/principal.gform")).unwrap();
+        let gform = std::fs::read_to_string(base.join("tela/screens/main.gform")).unwrap();
         let f = glove_ui::form::Form::parse(&gform).unwrap();
         assert_eq!(f.title(), "Tela");
-        assert!(f.node("salvar").is_some());
+        assert!(f.node("save").is_some());
+        assert!(f.build_problems().is_empty(), "{:?}", f.build_problems());
+        assert_eq!(f.window().min, Some((360.0, 300.0)));
         assert!(create(RustKind::Bin, "prog", &base).is_err());
         std::fs::remove_dir_all(&base).unwrap();
     }

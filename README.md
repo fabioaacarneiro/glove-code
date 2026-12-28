@@ -7,6 +7,11 @@ on [glove-ui](https://github.com/fabioaacarneiro/glove-ui) (everything drawn on 
   Go to File (Ctrl+P), find and replace with regular expressions, in the file and in the project.
 - Language servers (LSP): completion, errors, go to definition, references, rename, format.
 - Java: Maven and Gradle projects, Eclipse and IntelliJ projects, run and debug.
+- Glove Forms screens (`.gform`): the Code, Split and Design modes on top of the tab, as in
+  Android Studio, with the same designer as `gforms` (anchors, margins, Organize, chains,
+  preview sizes). See [the designer guide](https://github.com/fabioaacarneiro/glove-forms/blob/master/docs/designer.md)
+  and [the format](https://github.com/fabioaacarneiro/glove-ui/blob/main/docs/gform.md).
+  New Project ▸ Rust ▸ Glove Forms makes an app with its screen in `screens/main.gform`.
 - Git, an integrated terminal (Ctrl+`), Zed extensions and themes, the Claude agent.
 - Its settings in the format of Zed (`settings.json`, `keymap.json`); imports those of VS Code and Zed.
 

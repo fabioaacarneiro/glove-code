@@ -41,6 +41,34 @@ use glove_ui::paint::draw::{rgba, rrect, solid};
 use glove_ui::paint::{Color, Fonts};
 use glove_ui::{AlertKind, Choice, CodeColors, CodeLook, CodeViewState, Decorate, FileBrowser, LineStyle, Rect, Ui, TAB_STRIP_H};
 use palette::{Mode, Outcome, Palette, Pick};
+
+/// The height of the switch of the modes on top of a `.gform`.
+const FORM_STRIP_H: f32 = 30.0;
+
+/// The modes of a `.gform`, as in Android Studio.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FormMode {
+    Code = 0,
+    Split = 1,
+    Design = 2,
+}
+
+/// A tab of a `.gform`: its mode and its designer.
+struct FormTab {
+    mode: FormMode,
+    studio: glove_ui::designer::Studio,
+    /// The text the designer shows (the tab's, or a drag not yet given to it).
+    text: String,
+    /// The version of the text of the tab the designer read.
+    synced: Option<u64>,
+    pending: Option<String>,
+}
+
+impl FormTab {
+    fn new() -> Self {
+        FormTab { mode: FormMode::Split, studio: glove_ui::designer::Studio::new(), text: String::new(), synced: None, pending: None }
+    }
+}
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::fd::{AsRawFd, RawFd};
@@ -256,6 +284,9 @@ pub struct CodeApp {
     term_names: HashMap<RawFd, String>,
     /// The previews: of the pictures (their tab), and of the Markdown and SVG asked (Ctrl+Shift+V).
     previews: HashMap<u64, preview::Preview>,
+    /// The tabs of a `.gform`: the mode (Code, Split, Design, as in Android Studio) and the
+    /// designer of Glove Forms, editing the text of the tab.
+    forms: HashMap<u64, FormTab>,
     /// Commands that go together, each in a terminal of its own ("Rodar tudo").
     run_many: Vec<(String, PathBuf, String)>,
     anim_at: Option<Instant>,
@@ -562,6 +593,7 @@ impl CodeApp {
             term_url: HashMap::new(),
             term_names: HashMap::new(),
             previews: HashMap::new(),
+            forms: HashMap::new(),
             run_many: Vec::new(),
             anim_at: None,
             search: ProjectSearch::default(),
@@ -839,9 +871,9 @@ impl CodeApp {
         self.next_id += 1;
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
         // A screen of Glove Forms opens in the Split mode: the XML and the screen beside it
-        // (Ctrl+Shift+V leaves only the code).
+        // (the switch on top of the tab, or Ctrl+Shift+V, gives the other modes).
         if preview::kind_of(&path) == Some(preview::Kind::Form) {
-            self.previews.insert(tab.id, preview::Preview::new(preview::Kind::Form, &path));
+            self.forms.insert(tab.id, FormTab::new());
         }
         self.tabs.insert(at, tab);
         self.active = at;
@@ -2030,13 +2062,105 @@ impl CodeApp {
         }
     }
 
+    /// The switch of the modes of a `.gform` (Code, Split, Design), on top of the tab, and the
+    /// button that opens the screen in Glove Forms.
+    fn form_strip(&mut self, ui: &mut Ui, r: Rect, id: u64, ch: Chrome) {
+        ui.c.fill_rect(r.x, r.y, r.w, r.h, &solid(ch.editor_bg));
+        ui.c.fill_rect(r.x, r.y + r.h - 1.0, r.w, 1.0, &solid(ch.border));
+        let modes = [tr!("Código"), tr!("Dividido"), tr!("Desenho")];
+        let mw = ui.segmented_text_width(&modes);
+        let cur = self.forms[&id].mode as usize;
+        let mut pick = None;
+        ui.area(Rect::new(r.x + r.w - mw - 10.0, r.y + 4.0, mw, 22.0), |ui| pick = ui.segmented_text(&modes, Some(cur)));
+        let mut open = false;
+        ui.area(Rect::new(r.x + 10.0, r.y + 4.0, 220.0, 22.0), |ui| open = ui.small_button(tr!("Abrir no Glove Forms")));
+        if let Some(k) = pick {
+            if let Some(f) = self.forms.get_mut(&id) {
+                f.mode = [FormMode::Code, FormMode::Split, FormMode::Design][k];
+            }
+            self.redraw_main = true;
+        }
+        if open {
+            let path = self.tabs.iter().find(|t| t.id == id).and_then(|t| t.path.clone());
+            if let Some(path) = path {
+                if self.tabs[self.active].doc.modified() {
+                    self.run_main.push("file.save");
+                }
+                if std::process::Command::new("gforms").arg(&path).spawn().is_err() {
+                    self.say(tr!("O Glove Forms (gforms) não está instalado: sudo apt install glove-forms").to_string());
+                }
+            }
+        }
+    }
+
+    /// The designer of a `.gform` (the same of Glove Forms), editing the text of the tab: each
+    /// change of it is a change of the text (one undo, nothing to save to change the mode).
+    fn form_ui(&mut self, ui: &mut Ui, r: Rect, id: u64, full: bool, ch: Chrome) {
+        let Some(ti) = self.tabs.iter().position(|t| t.id == id) else { return };
+        ui.c.fill_rect(r.x, r.y, 1.0, r.h, &solid(ch.border));
+        let r = if full { r } else { Rect::new(r.x + 1.0, r.y, r.w - 1.0, r.h) };
+        let Some(f) = self.forms.get_mut(&id) else { return };
+        let version = self.tabs[ti].doc.version;
+        if f.pending.is_none() && f.synced != Some(version) {
+            f.text = self.tabs[ti].doc.text();
+            f.synced = Some(version);
+        }
+        // In the Design mode the text is not drawn: the keys of the screen are the designer's.
+        if full && !ui.has_focus() {
+            for k in ui.keys().to_vec() {
+                match k.combo.as_str() {
+                    "Delete" | "BackSpace" if !f.studio.testing => f.studio.delete_sel(),
+                    "Escape" => f.studio.deselect(),
+                    "Ctrl+Z" => {
+                        self.tabs[ti].doc.undo();
+                    }
+                    "Ctrl+Shift+Z" | "Ctrl+Y" => {
+                        self.tabs[ti].doc.redo();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let panels = glove_ui::designer::Panels { left: full, right: full || r.w > 760.0 };
+        let text = f.text.clone();
+        if let Some(e) = f.studio.show(ui, r, &text, panels) {
+            f.text = e.text;
+            // A drag changes the text at each frame: it goes to the tab when the mouse is let go
+            // (one undo for the whole drag).
+            if e.coalesce.is_some() && ui.mouse_down() {
+                f.pending = Some(f.text.clone());
+            } else {
+                f.pending = Some(f.text.clone());
+                if !ui.mouse_down() {
+                    let t = f.pending.take().unwrap_or_default();
+                    self.tabs[ti].doc.replace_all(&t);
+                    f.synced = Some(self.tabs[ti].doc.version);
+                }
+            }
+        }
+        if !ui.mouse_down() {
+            if let Some(t) = f.pending.take() {
+                self.tabs[ti].doc.replace_all(&t);
+                f.synced = Some(self.tabs[ti].doc.version);
+            }
+        }
+        if let Some(m) = f.studio.notice.take() {
+            self.say(m);
+        }
+    }
+
     /// Ctrl+Shift+V: the preview of the Markdown (or the SVG) beside it, or not.
     fn toggle_preview(&mut self) {
         let Some(t) = self.tabs.get(self.active) else { return };
         let Some(path) = t.path.clone() else { return };
         let id = t.id;
+        if let Some(f) = self.forms.get_mut(&id) {
+            f.mode = if f.mode == FormMode::Code { FormMode::Split } else { FormMode::Code };
+            self.redraw_main = true;
+            return;
+        }
         match preview::kind_of(&path) {
-            Some(k @ (preview::Kind::Markdown | preview::Kind::Svg | preview::Kind::Form)) => {
+            Some(k @ (preview::Kind::Markdown | preview::Kind::Svg)) => {
                 if self.previews.remove(&id).is_none() {
                     self.previews.insert(id, preview::Preview::new(k, &path));
                 }
@@ -3482,6 +3606,29 @@ impl CodeApp {
             editor_r.y += 12.0;
             editor_r.h -= 12.0;
         }
+        // A screen of Glove Forms: the switch of the modes on top, and the designer beside the
+        // text (Split) or in its place (Design).
+        let form_tab = self.tabs.get(self.active).map(|t| t.id).filter(|id| self.forms.contains_key(id));
+        let mut form_r = None;
+        let mut design_only = false;
+        if let Some(id) = form_tab {
+            let strip = Rect::new(editor_r.x, editor_r.y, editor_r.w, FORM_STRIP_H);
+            self.form_strip(ui, strip, id, ch);
+            editor_r.y += FORM_STRIP_H;
+            editor_r.h -= FORM_STRIP_H;
+            match self.forms[&id].mode {
+                FormMode::Code => {}
+                FormMode::Split => {
+                    let w = (editor_r.w * 0.55).round();
+                    form_r = Some(Rect::new(editor_r.x + editor_r.w - w, editor_r.y, w, editor_r.h));
+                    editor_r.w -= w;
+                }
+                FormMode::Design => {
+                    form_r = Some(editor_r);
+                    design_only = true;
+                }
+            }
+        }
         // The preview beside the text (the Markdown, the SVG) or in its place (a picture).
         let shown = self.tabs.get(self.active).map(|t| (t.id, t.virt.as_deref() == Some(PICTURE), t.path.clone()));
         let mut picture = false;
@@ -3526,10 +3673,15 @@ impl CodeApp {
         }
         let lsp_modal = self.lsp_modal();
         let agent_keys = (self.agent.open && self.agent.has_focus) || self.agent.inline.is_some();
-        let resp = if picture { None } else { self.editor(ui, editor_r, &taken, overlay_open || modal || term_keys || lsp_modal || agent_keys, (term_keys || agent_keys) && !overlay_open && !modal) };
+        let resp = if picture || design_only { None } else { self.editor(ui, editor_r, &taken, overlay_open || modal || term_keys || lsp_modal || agent_keys, (term_keys || agent_keys) && !overlay_open && !modal) };
         ui.unreserved(|_| ());
         if let Some(pr) = prev_r {
             self.preview_ui(ui, pr, ch);
+        }
+        if let (Some(fr), Some(id)) = (form_r, form_tab) {
+            if !overlay_open && !modal {
+                self.form_ui(ui, fr, id, design_only, ch);
+            }
         }
         if let Some(resp) = resp.filter(|_| !overlay_open && !modal) {
             self.run_gutter(ui, editor_r, &resp);
