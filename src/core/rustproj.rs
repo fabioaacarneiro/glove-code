@@ -99,6 +99,14 @@ fn main() {{
      to draw it: each component is held by its anchors (top, bottom, start, end) to the
      parent or to another component, as in the ConstraintLayout of Android. -->
 <screen title="{title}" width="460" height="360" min-width="360" min-height="300" padding="0">
+  <!-- The menus go in the menu bar of Glove, at the top of the screen (not in the window).
+       The order here is the order of the bar; a <menu> inside a <menu> is a submenu. -->
+  <menubar>
+    <menu title="Arquivo">
+      <item id="file-save" text="Salvar" shortcut="Ctrl+S"/>
+      <item id="file-clear" text="Limpar"/>
+    </menu>
+  </menubar>
   <constraints width="fill" height="fill">
     <title id="heading" text="{title}" top="parent.top" start="parent.start" margin-top="20" margin-start="20"/>
     <small id="hint" text="Esta tela é o arquivo screens/main.gform: mude e rode de novo."
@@ -125,7 +133,7 @@ fn main() {{
 //! by the ids of its components.
 
 use glove_ui::form::Form;
-use glove_ui::{{run, App, Ui, WindowOptions}};
+use glove_ui::{{run, App, Menu, Ui, WindowOptions}};
 
 /// The screen: the file's, if it is beside the program (while developing, changing the XML
 /// needs no build, only a new run); otherwise the one built into the program.
@@ -148,16 +156,22 @@ struct {app} {{
 impl App for {app} {{
     fn ui(&mut self, ui: &mut Ui) {{
         self.screen.show(ui);
-        if self.screen.clicked("save") {{
+        // The button and the item of the menu (or its shortcut) do the same.
+        if self.screen.clicked("save") || self.screen.clicked("file-save") {{
             let name = self.screen.text("name").trim().to_string();
             let msg = if name.is_empty() {{ "Falta o nome.".to_string() }} else {{ format!("Salvo: {{name}}") }};
             self.screen.set_text("status", &msg);
         }}
-        if self.screen.clicked("clear") {{
+        if self.screen.clicked("clear") || self.screen.clicked("file-clear") {{
             self.screen.set_text("name", "");
             self.screen.set_text("email", "");
             self.screen.set_text("status", "");
         }}
+    }}
+
+    /// The menus of the screen, for the menu bar of Glove.
+    fn menus(&self) -> Vec<Menu> {{
+        self.screen.menus()
     }}
 }}
 
@@ -242,6 +256,9 @@ mod tests {
         assert_eq!(f.title(), "Tela");
         assert!(f.node("save").is_some());
         assert!(f.build_problems().is_empty(), "{:?}", f.build_problems());
+        // Its menus go to the bar of Glove, without a fault.
+        assert_eq!(f.menus().len(), 1);
+        assert!(f.menu_problems().is_empty(), "{:?}", f.menu_problems());
         assert_eq!(f.window().min, Some((360.0, 300.0)));
         assert!(create(RustKind::Bin, "prog", &base).is_err());
         std::fs::remove_dir_all(&base).unwrap();
