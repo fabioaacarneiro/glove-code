@@ -3468,7 +3468,7 @@ impl CodeApp {
         // A screen in the Design mode: its copy, cut, paste, duplicate and arrows are the
         // designer's (the text is not shown).
         if self.tabs.get(self.active).and_then(|t| self.forms.get(&t.id)).is_some_and(|f| f.mode == FormMode::Design) {
-            taken.extend(["Ctrl+C", "Ctrl+X", "Ctrl+V", "Ctrl+D", "Up", "Down", "Left", "Right", "Shift+Up", "Shift+Down", "Shift+Left", "Shift+Right"].map(String::from));
+            taken.extend(["Ctrl+C", "Ctrl+X", "Ctrl+V", "Ctrl+D", "Up", "Down", "Left", "Right", "Shift+Up", "Shift+Down", "Shift+Left", "Shift+Right", "Ctrl+equal", "Ctrl+plus", "Ctrl+Shift+plus", "Ctrl+Shift+equal", "Ctrl+KP_Add", "Ctrl+minus", "Ctrl+KP_Subtract", "Ctrl+0", "Ctrl+KP_0"].map(String::from));
         }
         if !modal {
             for k in ui.keys().to_vec() {
