@@ -2074,6 +2074,21 @@ impl CodeApp {
         ui.area(Rect::new(r.x + r.w - mw - 10.0, r.y + 4.0, mw, 22.0), |ui| pick = ui.segmented_text(&modes, Some(cur)));
         let mut open = false;
         ui.area(Rect::new(r.x + 10.0, r.y + 4.0, 220.0, 22.0), |ui| open = ui.small_button(tr!("Abrir no Glove Forms")));
+        // Design or Test, as in Glove Forms: in Test the screen works for real (typing,
+        // clicking, the tabs); the code of the app does not run (that is Run, Ctrl+R).
+        let tests = [tr!("Desenhar"), tr!("Testar")];
+        let tw = ui.segmented_text_width(&tests);
+        let testing = self.forms[&id].studio.testing;
+        let mut test_pick = None;
+        if self.forms[&id].mode != FormMode::Code {
+            ui.area(Rect::new(r.x + r.w - mw - tw - 22.0, r.y + 4.0, tw, 22.0), |ui| test_pick = ui.segmented_text(&tests, Some(testing as usize)));
+        }
+        if let Some(k) = test_pick {
+            if let Some(f) = self.forms.get_mut(&id) {
+                f.studio.set_testing(k == 1);
+            }
+            self.redraw_main = true;
+        }
         if let Some(k) = pick {
             if let Some(f) = self.forms.get_mut(&id) {
                 f.mode = [FormMode::Code, FormMode::Split, FormMode::Design][k];
