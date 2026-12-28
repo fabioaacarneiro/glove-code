@@ -1086,7 +1086,9 @@ impl CodeApp {
                 let w = ui.fonts.measure(l, 11.5, false) + 14.0;
                 x -= w + 4.0;
                 let r = Rect::new(x, y + 1.0, w, lh - 2.0);
-                let hit = ui.hit(r);
+                // Its area was reserved so the editor under it does not take the click: the
+                // button itself does.
+                let hit = ui.unreserved(|ui| ui.hit(r));
                 let base = if j == 0 { rgba(46, 140, 70, 255) } else { rgba(190, 60, 60, 255) };
                 let bg = if hit.hover { base } else { fade(base, 0.86) };
                 ui.c.fill(rrect(r.x, r.y, r.w, r.h, 4.0), &solid(bg));
@@ -1742,6 +1744,9 @@ impl CodeApp {
         if std::mem::take(&mut self.agent.focus_input) {
             self.agent.input_view.take_focus = true;
         }
+        // While the terminal has the keyboard, the box does not take it back (it took the
+        // focus whenever nothing had it, and what was typed in the shell came here too).
+        self.agent.input_view.inactive = self.term_focus && self.term_open && !self.terms.is_empty();
         let picking = self.agent.pick.is_some();
         // Enter sends (Shift+Enter breaks the line); with a list open, it picks.
         let skip = |k: &glove_ui::ui::KeyPress| -> bool { (k.combo == "Return" || k.combo == "KP_Enter") || (picking && (k.combo == "Up" || k.combo == "Down" || k.combo == "Escape" || k.combo == "Tab")) };

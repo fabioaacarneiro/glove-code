@@ -780,7 +780,7 @@ dependencies = [
 
 [[package]]
 name = "glove-code"
-version = "1.4.7"
+version = "1.4.8"
 dependencies = [
  "anyhow",
  "base64",

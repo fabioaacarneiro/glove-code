@@ -3677,8 +3677,10 @@ impl CodeApp {
             ui.redraw = true;
         }
         let overlay_open = self.palette.is_some();
-        // A click in the editor takes the keyboard back from the terminal.
-        if self.term_focus && ui.mouse_pressed() && editor_r.contains(ui.pointer()) {
+        // A click out of the terminal (the editor, the Claude panel, the tree) takes the
+        // keyboard back from it: what is typed there went to the shell as well.
+        let term_r = Rect::new(main.x, main.y + main.h - term_h, main.w, term_h);
+        if self.term_focus && ui.mouse_pressed() && !term_r.contains(ui.pointer()) {
             self.term_focus = false;
         }
         let term_keys = self.term_focus && self.term_open && term_h > 0.0;
