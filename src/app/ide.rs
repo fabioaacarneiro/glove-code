@@ -413,7 +413,7 @@ fn ident(c: char) -> bool {
 /// A char of the word being completed: in HTML and CSS the `-` too (the classes, the
 /// properties: `bg-red-500`, `font-size`).
 fn word_char(c: char, lang: &str) -> bool {
-    ident(c) || (c == '-' && matches!(lang, "html" | "css" | "scss" | "less" | "vue" | "svelte" | "astro"))
+    ident(c) || (c == '-' && matches!(lang, "html" | "css" | "scss" | "less" | "vue" | "svelte" | "astro" | "xml"))
 }
 
 /// The language id LSP expects for a file.
@@ -1814,7 +1814,8 @@ impl CodeApp {
         let head = t.doc.primary_sel().head;
         let rope = t.doc.rope();
         let mut start = head;
-        while start > 0 && ident(rope.char(start - 1)) {
+        let lang = t.lang.id;
+        while start > 0 && word_char(rope.char(start - 1), lang) {
             start -= 1;
         }
         let tab = t.id;
@@ -1860,6 +1861,17 @@ impl CodeApp {
             return out;
         }
         let Some(t) = self.tabs.iter().find(|t| t.id == tab) else { return out };
+        // A screen of Glove Forms: its tags, attributes and values (and not the words).
+        if t.path.as_ref().and_then(|p| p.extension()).is_some_and(|e| e == "gform") {
+            let text = t.doc.text();
+            let head = t.doc.primary_sel().head;
+            let byte = text.char_indices().nth(head).map_or(text.len(), |(b, _)| b);
+            let items = crate::core::gform::complete(&text, byte);
+            if !items.is_empty() {
+                out.splice(0..0, items);
+                return out;
+            }
+        }
         // The Emmet abbreviation before the cursor, first.
         if self.s.emmet {
             let ext = t.path.as_ref().and_then(|p| p.extension()).and_then(|e| e.to_str()).unwrap_or("");
@@ -2143,8 +2155,20 @@ impl CodeApp {
 
     fn typed(&mut self, c: char) {
         let Some((i, s)) = self.current() else {
-            // No server: the words of the file and the snippets.
-            if ident(c) && self.ide.completion.is_none() && self.s.suggest_on_type {
+            // No server: the words of the file and the snippets; in a `.gform`, also after the
+            // `<`, the blank of a new attribute, the quote of a value and the dot of an anchor.
+            let gform = self.tabs.get(self.active).and_then(|t| t.path.as_ref()).and_then(|p| p.extension()).is_some_and(|e| e == "gform");
+            if gform && matches!(c, '<' | ' ' | '"' | '.') && self.s.suggest_on_type {
+                self.ide.completion = None;
+                let has = self.tabs.get(self.active).is_some_and(|t| {
+                    let text = t.doc.text();
+                    let byte = text.char_indices().nth(t.doc.primary_sel().head).map_or(text.len(), |(b, _)| b);
+                    !crate::core::gform::complete(&text, byte).is_empty()
+                });
+                if has {
+                    self.local_completion(false);
+                }
+            } else if ident(c) && self.ide.completion.is_none() && self.s.suggest_on_type {
                 self.local_completion(false);
             }
             return;

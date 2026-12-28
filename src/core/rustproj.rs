@@ -99,19 +99,20 @@ fn main() {{
      to draw it: each component is held by its anchors (top, bottom, start, end) to the
      parent or to another component, as in the ConstraintLayout of Android. -->
 <screen title="{title}" width="460" height="360" min-width="360" min-height="300" padding="0">
-  <constraints width="fill" height="fill" padding="20">
-    <title id="heading" text="{title}" top="parent.top" start="parent.start"/>
+  <constraints width="fill" height="fill">
+    <title id="heading" text="{title}" top="parent.top" start="parent.start" margin-top="20" margin-start="20"/>
     <small id="hint" text="Esta tela é o arquivo screens/main.gform: mude e rode de novo."
-           top="heading.bottom" start="parent.start" end="parent.end" width="match" margin-top="4"/>
-    <label id="name-label" text="Nome:" baseline="name" start="parent.start"/>
+           top="heading.bottom" start="parent.start" end="parent.end" width="match"
+           margin-top="4" margin-start="20" margin-end="20"/>
+    <label id="name-label" text="Nome:" baseline="name" start="parent.start" margin-start="20"/>
     <field id="name" top="hint.bottom" start="parent.start" end="parent.end" width="match"
-           margin-top="16" margin-start="80"/>
-    <label id="email-label" text="E-mail:" baseline="email" start="parent.start"/>
-    <field id="email" top="name.bottom" start="name.start" end="parent.end" width="match" margin-top="8"/>
+           margin-top="16" margin-start="100" margin-end="20"/>
+    <label id="email-label" text="E-mail:" baseline="email" start="parent.start" margin-start="20"/>
+    <field id="email" top="name.bottom" start="name.start" end="parent.end" width="match" margin-top="8" margin-end="20"/>
     <checkbox id="news" text="Receber avisos" top="email.bottom" start="name.start" margin-top="12"/>
     <label id="status" text="" color="theme.accent" top="news.bottom" start="name.start" margin-top="12"/>
-    <button id="clear" text="Limpar" bottom="parent.bottom" end="save.start" margin-end="8"/>
-    <button id="save" text="Salvar" default="yes" bottom="parent.bottom" end="parent.end"/>
+    <button id="clear" text="Limpar" bottom="parent.bottom" end="save.start" margin-end="8" margin-bottom="20"/>
+    <button id="save" text="Salvar" default="yes" bottom="parent.bottom" end="parent.end" margin-end="20" margin-bottom="20"/>
   </constraints>
 </screen>
 "#

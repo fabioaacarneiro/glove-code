@@ -3465,6 +3465,11 @@ impl CodeApp {
                 taken.push("Escape".into());
             }
         }
+        // A screen in the Design mode: its copy, cut, paste, duplicate and arrows are the
+        // designer's (the text is not shown).
+        if self.tabs.get(self.active).and_then(|t| self.forms.get(&t.id)).is_some_and(|f| f.mode == FormMode::Design) {
+            taken.extend(["Ctrl+C", "Ctrl+X", "Ctrl+V", "Ctrl+D", "Up", "Down", "Left", "Right", "Shift+Up", "Shift+Down", "Shift+Left", "Shift+Right"].map(String::from));
+        }
         if !modal {
             for k in ui.keys().to_vec() {
                 if taken.contains(&k.combo) {
