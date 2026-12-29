@@ -19,6 +19,55 @@ pub enum Kind {
     Form,
 }
 
+use crate::core::highlight::Kind as HKind;
+
+/// The language of the fence of a code block: its id (```rust), a short name (```js, ```py,
+/// ```sh) or an extension.
+fn code_language(name: &str) -> Option<&'static crate::core::lang::Language> {
+    if name.is_empty() {
+        return None;
+    }
+    let alias = match name {
+        "js" | "jsx" | "node" => "javascript",
+        "ts" | "tsx" => "typescript",
+        "py" | "python3" => "python",
+        "sh" | "bash" | "zsh" | "shell" | "console" => "shellscript",
+        "rs" => "rust",
+        "kt" => "kotlin",
+        "yml" => "yaml",
+        "c++" | "cxx" => "cpp",
+        "cs" | "c#" => "csharp",
+        "golang" => "go",
+        "rb" => "ruby",
+        other => other,
+    };
+    crate::core::lang::by_id(alias)
+        .or_else(|| crate::core::lang::by_id(name))
+        .or_else(|| Some(crate::core::lang::detect(Path::new(&format!("x.{name}")), "")).filter(|l| l.family != crate::core::lang::Family::Plain))
+}
+
+/// A line cut in its colored parts (the spans are in chars, in order).
+fn colored_parts(line: &str, spans: &[(usize, usize, HKind)]) -> Vec<(String, Option<HKind>)> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = Vec::new();
+    let mut at = 0;
+    for &(a, b, k) in spans {
+        let (a, b) = (a.min(chars.len()), b.min(chars.len()));
+        if a < at || a >= b {
+            continue;
+        }
+        if a > at {
+            out.push((chars[at..a].iter().collect(), None));
+        }
+        out.push((chars[a..b].iter().collect(), Some(k)));
+        at = b;
+    }
+    if at < chars.len() {
+        out.push((chars[at..].iter().collect(), None));
+    }
+    out
+}
+
 /// The pictures that open as a picture (not as text).
 pub fn is_picture(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "ico"))
@@ -54,7 +103,8 @@ enum Block {
     /// Depth, the mark (• or 1.) and the text.
     Item(usize, String, Vec<Span>),
     Quote(Vec<Span>),
-    Code(String),
+    /// The language of the fence (```java) and the text.
+    Code(String, String),
     Rule,
     Image(String, String),
     Table(Vec<Vec<String>>),
@@ -70,6 +120,7 @@ fn parse(text: &str) -> Vec<Block> {
     let mut item_mark: Option<String> = None;
     let mut quote = 0usize;
     let mut code: Option<String> = None;
+    let mut code_lang = String::new();
     let mut heading: Option<u8> = None;
     let mut table: Option<Vec<Vec<String>>> = None;
     let mut cell = String::new();
@@ -128,10 +179,16 @@ fn parse(text: &str) -> Vec<Block> {
             }
             Event::End(TagEnd::Item) => flush(&mut spans, &mut out, None, &mut item_mark, lists.len(), quote),
             Event::TaskListMarker(done) => spans.push(Span { text: if done { "☑ ".into() } else { "☐ ".into() }, look, link: None }),
-            Event::Start(Tag::CodeBlock(_)) => code = Some(String::new()),
+            Event::Start(Tag::CodeBlock(kind)) => {
+                code_lang = match kind {
+                    pulldown_cmark::CodeBlockKind::Fenced(info) => info.split(|c: char| c.is_whitespace() || c == ',' || c == '{').next().unwrap_or("").to_lowercase(),
+                    pulldown_cmark::CodeBlockKind::Indented => String::new(),
+                };
+                code = Some(String::new());
+            }
             Event::End(TagEnd::CodeBlock) => {
                 if let Some(c) = code.take() {
-                    out.push(Block::Code(c.trim_end_matches('\n').to_string()));
+                    out.push(Block::Code(std::mem::take(&mut code_lang), c.trim_end_matches('\n').to_string()));
                 }
             }
             Event::Start(Tag::Strong) => look.bold = true,
@@ -204,6 +261,9 @@ struct Placed {
 
 enum Item {
     Text(Placed),
+    /// A line of a code block (x, y, size), in its parts and their colors (one background
+    /// for the whole block, under it).
+    Code(f32, f32, f32, Vec<(String, Option<HKind>)>),
     /// A background (code block, quote bar, rule): rect relative to the top, its color kind.
     Rect(Rect, u8),
     Image(Rect, String),
@@ -224,6 +284,34 @@ pub struct Preview {
     form_error: Option<glove_ui::form::FormError>,
     /// Only the preview, in the place of the text (the Markdown read as it shows).
     pub only: bool,
+    /// The Markdown is longer than its view: the scroll bar shows.
+    bar: bool,
+    /// The text of the layout in reading order, for the selection and the copy.
+    runs: Vec<Run>,
+    /// The code blocks (relative to the top) and their text, for their copy button.
+    boxes: Vec<(Rect, String)>,
+    /// The selection: from where the mouse went down to where it is (run, char).
+    sel: Option<((usize, usize), (usize, usize))>,
+    dragging: bool,
+    /// The last click was in the preview: Ctrl+C and Ctrl+A are for it.
+    focused: bool,
+    /// The code block just copied, for its "Copiado".
+    copied: Option<(usize, std::time::Instant)>,
+}
+
+/// A piece of text of the layout (a word, a line of code), relative to the top.
+struct Run {
+    x: f32,
+    y: f32,
+    h: f32,
+    /// The size it is drawn at, and in which font.
+    px: f32,
+    mono: bool,
+    bold: bool,
+    text: String,
+    block: usize,
+    /// 0 text, 1 a line of code, 2 a list item, 3 a cell of a table.
+    kind: u8,
 }
 
 /// Where a click on a link of the preview goes.
@@ -238,7 +326,7 @@ pub enum Click {
 
 impl Preview {
     pub fn new(kind: Kind, path: &Path) -> Self {
-        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None, only: false }
+        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None, only: false, bar: false, runs: Vec::new(), boxes: Vec::new(), sel: None, dragging: false, focused: false, copied: None }
     }
 
     /// The text changed (the Markdown is read again).
@@ -310,7 +398,15 @@ impl Preview {
             }
             *y += line_h;
         };
-        for b in &self.blocks {
+        let mut owner: Vec<(usize, u8)> = Vec::new();
+        let mut boxes: Vec<(Rect, String)> = Vec::new();
+        for (bi, b) in self.blocks.iter().enumerate() {
+            let kind = match b {
+                Block::Code(..) => 1,
+                Block::Item(..) => 2,
+                Block::Table(..) => 3,
+                _ => 0,
+            };
             match b {
                 Block::Heading(h, s) => {
                     let px = base_px * [0.0, 1.9, 1.5, 1.25, 1.1][*h as usize];
@@ -337,14 +433,19 @@ impl Preview {
                     items.push(Item::Rect(Rect::new(pad, top, 3.0, y - top), 1));
                     y += base_px * 0.5;
                 }
-                Block::Code(c) => {
+                Block::Code(lang, c) => {
                     let px = base_px * 0.9;
                     let top = y;
-                    let lines: Vec<&str> = c.lines().collect();
-                    items.push(Item::Rect(Rect::new(pad, top, maxw, lines.len() as f32 * lh(px) + 16.0), 0));
+                    let text = c.replace('\t', "    ");
+                    // The colors of the editor for the language of the fence.
+                    let spans = code_language(lang).map(|l| crate::core::colorizer::line_spans(&text, l)).unwrap_or_default();
+                    let lines: Vec<&str> = text.lines().collect();
+                    let bx = Rect::new(pad, top, maxw, lines.len() as f32 * lh(px) + 16.0);
+                    items.push(Item::Rect(bx, 0));
+                    boxes.push((bx, c.clone()));
                     y += 8.0;
-                    for l in lines {
-                        items.push(Item::Text(Placed { x: pad + 10.0, y, text: l.replace('\t', "    "), px, look: Look { code: true, ..Look::default() }, link: None, dim: false }));
+                    for (i, l) in lines.iter().enumerate() {
+                        items.push(Item::Code(pad + 10.0, y, px, colored_parts(l, spans.get(i).map(Vec::as_slice).unwrap_or(&[]))));
                         y += lh(px);
                     }
                     y += 8.0 + base_px * 0.5;
@@ -377,8 +478,98 @@ impl Preview {
                     y += base_px * 0.5;
                 }
             }
+            owner.resize(items.len(), (bi, kind));
         }
+        // The text in reading order (the selection walks it).
+        let mut runs = Vec::new();
+        for (it, &(block, kind)) in items.iter().zip(&owner) {
+            match it {
+                Item::Text(p) => {
+                    let tpx = if p.look.code { p.px * 0.92 } else { p.px };
+                    runs.push(Run { x: p.x, y: p.y, h: lh(p.px), px: tpx, mono: p.look.code, bold: p.look.bold, text: p.text.clone(), block, kind });
+                }
+                Item::Code(x, y, px, parts) => {
+                    runs.push(Run { x: *x, y: *y, h: lh(*px), px: px * 0.92, mono: true, bold: false, text: parts.iter().map(|p| p.0.as_str()).collect(), block, kind });
+                }
+                _ => {}
+            }
+        }
+        self.runs = runs;
+        self.boxes = boxes;
+        self.sel = None;
         self.lay = Some((wq, y + pad, items));
+    }
+
+    /// The place of the text under a point (relative to the top): the run and the char.
+    fn pos_at(&self, fonts: &glove_ui::paint::Fonts, mono: &glove_ui::paint::Fonts, x: f32, y: f32) -> Option<(usize, usize)> {
+        if self.runs.is_empty() {
+            return None;
+        }
+        // The line: the one under the point, or the nearest.
+        let dist = |r: &Run| if y < r.y { r.y - y } else if y >= r.y + r.h { y - r.y - r.h } else { 0.0 };
+        let best = self.runs.iter().map(dist).fold(f32::MAX, f32::min);
+        let line: Vec<usize> = (0..self.runs.len()).filter(|&i| dist(&self.runs[i]) == best).collect();
+        let ly = self.runs[line[0]].y;
+        let line: Vec<usize> = line.into_iter().filter(|&i| self.runs[i].y == ly).collect();
+        let mut i = *line.last()?;
+        for &k in &line {
+            let w = (if self.runs[k].mono { mono } else { fonts }).measure(&self.runs[k].text, self.runs[k].px, self.runs[k].bold);
+            if x < self.runs[k].x + w {
+                i = k;
+                break;
+            }
+        }
+        let run = &self.runs[i];
+        if x <= run.x {
+            return Some((i, 0));
+        }
+        let f = if run.mono { mono } else { fonts };
+        let mut prev = 0.0;
+        for (n, (b, ch)) in run.text.char_indices().enumerate() {
+            let w = f.measure(&run.text[..b + ch.len_utf8()], run.px, run.bold);
+            if x < run.x + (prev + w) / 2.0 {
+                return Some((i, n));
+            }
+            prev = w;
+        }
+        Some((i, run.text.chars().count()))
+    }
+
+    /// The selection in order (start, end), when it has something.
+    fn ordered(&self) -> Option<((usize, usize), (usize, usize))> {
+        let (a, b) = self.sel?;
+        let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+        (lo != hi).then_some((lo, hi))
+    }
+
+    /// The selected text, with its lines and paragraphs.
+    pub fn selected_text(&self) -> Option<String> {
+        let (lo, hi) = self.ordered()?;
+        let mut out = String::new();
+        let mut last: Option<&Run> = None;
+        for i in lo.0..=hi.0.min(self.runs.len().saturating_sub(1)) {
+            let run = &self.runs[i];
+            let chars: Vec<char> = run.text.chars().collect();
+            let a = if i == lo.0 { lo.1.min(chars.len()) } else { 0 };
+            let b = if i == hi.0 { hi.1.min(chars.len()) } else { chars.len() };
+            if let Some(p) = last {
+                if p.block != run.block {
+                    out.push_str(if p.kind == 2 && run.kind == 2 || p.kind == 3 && run.kind == 3 { "\n" } else { "\n\n" });
+                } else if p.y != run.y {
+                    if run.kind == 1 || run.kind == 3 {
+                        out.push('\n');
+                    } else if !out.ends_with(' ') {
+                        out.push(' ');
+                    }
+                } else if run.kind == 3 {
+                    out.push('\t');
+                }
+            }
+            out.extend(&chars[a..b]);
+            last = Some(run);
+        }
+        let t = out.trim_end().to_string();
+        (!t.is_empty()).then_some(t)
     }
 
     fn pic(&mut self, path: &Path, px: u32, svg: Option<&str>) -> Option<(Rc<Pixmap>, Rc<Vec<u8>>, u64)> {
@@ -452,7 +643,8 @@ impl Preview {
     }
 
     /// Draws the preview in `r`; a link clicked is given back.
-    pub fn ui(&mut self, ui: &mut Ui, r: Rect, path: &Path, mono: &glove_ui::paint::Fonts, dark: bool, bg: Color) -> Option<Click> {
+    /// `syntax`: the colors of the color theme of the editor (the code blocks follow them).
+    pub fn ui(&mut self, ui: &mut Ui, r: Rect, path: &Path, mono: &glove_ui::paint::Fonts, dark: bool, bg: Color, syntax: Option<&HashMap<HKind, [u8; 4]>>) -> Option<Click> {
         let fg = if dark { rgba(220, 222, 226, 255) } else { rgba(30, 32, 36, 255) };
         let dimc = if dark { rgba(150, 154, 160, 255) } else { rgba(100, 104, 110, 255) };
         let linkc = if dark { rgba(110, 175, 255, 255) } else { rgba(0, 102, 214, 255) };
@@ -502,13 +694,93 @@ impl Preview {
             }
             Kind::Markdown => {
                 let px = 14.0;
-                self.layout(ui.fonts, mono, r.w, px);
-                let total = self.lay.as_ref().map(|l| l.1).unwrap_or(0.0);
+                // Longer than the view: the scroll bar at the right, the text beside it (the
+                // layout of the last frame says which; only a change lays it out again).
+                let width = |bar: bool| if bar { r.w - glove_ui::SCROLLBAR_W } else { r.w };
+                self.layout(ui.fonts, mono, width(self.bar), px);
+                let mut total = self.lay.as_ref().map(|l| l.1).unwrap_or(0.0);
+                if (total > r.h) != self.bar {
+                    self.bar = !self.bar;
+                    self.layout(ui.fonts, mono, width(self.bar), px);
+                    total = self.lay.as_ref().map(|l| l.1).unwrap_or(0.0);
+                }
+                let bar = self.bar;
                 let wheel = ui.scroll_in(r);
                 self.scroll = (self.scroll + wheel).clamp(0.0, (total - r.h).max(0.0));
+                if bar {
+                    let sb = Rect::new(r.x + r.w - glove_ui::SCROLLBAR_W, r.y, glove_ui::SCROLLBAR_W, r.h);
+                    let before = self.scroll;
+                    ui.vscrollbar_in(sb, &mut self.scroll, total, r.h, 40.0);
+                    self.scroll = self.scroll.clamp(0.0, (total - r.h).max(0.0));
+                    if self.scroll != before {
+                        ui.redraw = true;
+                    }
+                }
                 let top = r.y - self.scroll;
                 let hover = ui.hit(r);
                 let (mx, my) = ui.pointer();
+                let text_w = if bar { r.w - glove_ui::SCROLLBAR_W } else { r.w };
+                // The copy buttons of the code blocks (on the top right of each).
+                let btns: Vec<(usize, Rect)> = self
+                    .boxes
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (b, _))| (i, Rect::new(r.x + b.x + b.w - 30.0, top + b.y + 6.0, 24.0, 22.0)))
+                    .filter(|(_, b)| b.y + b.h > r.y && b.y < r.y + r.h)
+                    .collect();
+                let on_btn = btns.iter().any(|(_, b)| b.contains((mx, my)));
+                // The selection: the mouse down in the text starts it, the drag moves its end.
+                if ui.mouse_pressed() {
+                    let inside = mx >= r.x && mx < r.x + text_w && my >= r.y && my < r.y + r.h;
+                    if inside && !on_btn {
+                        self.focused = true;
+                        ui.drop_focus();
+                        let p = self.pos_at(ui.fonts, mono, mx - r.x, my - top);
+                        self.sel = p.map(|p| (p, p));
+                        self.dragging = true;
+                    } else if !inside {
+                        self.focused = false;
+                    }
+                }
+                if self.dragging {
+                    if ui.mouse_down() {
+                        // Past the top or the bottom: the text runs under the mouse.
+                        if my < r.y || my > r.y + r.h {
+                            let d = if my < r.y { my - r.y } else { my - r.y - r.h };
+                            self.scroll = (self.scroll + d * 0.3).clamp(0.0, (total - r.h).max(0.0));
+                            ui.redraw = true;
+                        }
+                        let top = r.y - self.scroll;
+                        if let (Some((a, _)), Some(p)) = (self.sel, self.pos_at(ui.fonts, mono, mx - r.x, my - top)) {
+                            if self.sel != Some((a, p)) {
+                                self.sel = Some((a, p));
+                                ui.redraw = true;
+                            }
+                        }
+                    } else {
+                        self.dragging = false;
+                    }
+                }
+                if self.focused {
+                    for k in ui.keys().to_vec() {
+                        match k.combo.as_str() {
+                            "Ctrl+C" | "Ctrl+Insert" => {
+                                if let Some(t) = self.selected_text() {
+                                    ui.copy(&t);
+                                }
+                            }
+                            "Ctrl+A" if !self.runs.is_empty() => {
+                                let n = self.runs.len() - 1;
+                                self.sel = Some(((0, 0), (n, self.runs[n].text.chars().count())));
+                                ui.redraw = true;
+                            }
+                            "Escape" => self.sel = None,
+                            _ => {}
+                        }
+                    }
+                }
+                let top = r.y - self.scroll;
+                let selecting = self.ordered().is_some();
                 let mut imgs = Vec::new();
                 if let Some((_, _, items)) = &self.lay {
                     for it in items {
@@ -544,14 +816,96 @@ impl Preview {
                                     let inside = mx >= x && mx <= x + tw && my >= y && my <= y + p.px * 1.5;
                                     if inside {
                                         ui.c.fill(rrect(x, y + p.px * 1.3, tw, 1.0, 0.0), &solid(linkc));
-                                        if hover.clicked {
+                                        if hover.clicked && !selecting {
                                             click = Some(l.clone());
                                         }
                                     }
                                 }
                             }
+                            Item::Code(x, y, px, parts) => {
+                                let y = top + y;
+                                if y > r.y + r.h || y + px * 2.0 < r.y {
+                                    continue;
+                                }
+                                let tpx = px * 0.92;
+                                let mut cx = r.x + x;
+                                for (t, k) in parts {
+                                    let c = match k {
+                                        Some(k) => {
+                                            let c = syntax.and_then(|m| m.get(k).copied()).unwrap_or_else(|| crate::core::highlight::color(*k, dark));
+                                            rgba(c[0], c[1], c[2], c[3])
+                                        }
+                                        None => fg,
+                                    };
+                                    mono.draw(ui.c, t, cx, y + px * 1.1, tpx, false, c);
+                                    cx += mono.measure(t, tpx, false);
+                                }
+                            }
                             Item::Image(b, u) => imgs.push((Rect::new(r.x + b.x, top + b.y, b.w, b.h), u.clone())),
                         }
+                    }
+                }
+                // The selection over the text.
+                if let Some((lo, hi)) = self.ordered() {
+                    let selc = if dark { rgba(110, 175, 255, 70) } else { rgba(0, 102, 214, 55) };
+                    for i in lo.0..=hi.0.min(self.runs.len().saturating_sub(1)) {
+                        let run = &self.runs[i];
+                        let y = top + run.y;
+                        if y > r.y + r.h || y + run.h < r.y {
+                            continue;
+                        }
+                        let f = if run.mono { mono } else { ui.fonts };
+                        let cut = |n: usize| run.text.char_indices().nth(n).map(|(b, _)| b).unwrap_or(run.text.len());
+                        let a = if i == lo.0 { f.measure(&run.text[..cut(lo.1)], run.px, run.bold) } else { 0.0 };
+                        let b = if i == hi.0 { f.measure(&run.text[..cut(hi.1)], run.px, run.bold) } else { f.measure(&run.text, run.px, run.bold) };
+                        if b > a {
+                            ui.c.fill(rrect(r.x + run.x + a, y, b - a, run.h, 0.0), &solid(selc));
+                        }
+                    }
+                }
+                // The copy button of a code block: shown with the mouse over the block.
+                for (i, b) in btns {
+                    let bx = self.boxes[i].0;
+                    let over = mx >= r.x + bx.x && mx < r.x + bx.x + bx.w && my >= top + bx.y && my < top + bx.y + bx.h;
+                    let done = self.copied.is_some_and(|(k, t)| k == i && t.elapsed().as_secs_f32() < 1.5);
+                    if !over && !done {
+                        continue;
+                    }
+                    let h = ui.hit(b);
+                    ui.c.fill(rrect(b.x, b.y, b.w, b.h, 5.0), &solid(if h.hover { if dark { rgba(255, 255, 255, 40) } else { rgba(0, 0, 0, 22) } } else { bg }));
+                    let col = if h.hover { fg } else { dimc };
+                    if done {
+                        // A check mark, and the word beside it.
+                        let (cx, cy) = (b.x + 7.0, b.y + 11.0);
+                        for k in 0..4 {
+                            ui.c.fill_rect(cx + k as f32, cy + k as f32 * 0.9, 1.6, 1.6, &solid(col));
+                        }
+                        for k in 0..7 {
+                            ui.c.fill_rect(cx + 3.5 + k as f32, cy + 2.7 - k as f32 * 1.0, 1.6, 1.6, &solid(col));
+                        }
+                        let w = glove_config::tr!("Copiado");
+                        let tw = ui.fonts.measure(w, 11.5, false);
+                        ui.fonts.draw(ui.c, w, b.x - tw - 6.0, b.y + 15.0, 11.5, false, dimc);
+                        ui.redraw = true;
+                    } else {
+                        // Two sheets, one over the other.
+                        let t = 1.2;
+                        let sq = |c: &mut glove_ui::paint::draw::Canvas, x: f32, y: f32, w: f32| {
+                            c.fill_rect(x, y, w, t, &solid(col));
+                            c.fill_rect(x, y + w - t, w, t, &solid(col));
+                            c.fill_rect(x, y, t, w, &solid(col));
+                            c.fill_rect(x + w - t, y, t, w, &solid(col));
+                        };
+                        ui.c.fill_rect(b.x + 9.0, b.y + 8.0, 9.0, 9.0, &solid(if h.hover { if dark { rgba(255, 255, 255, 40) } else { rgba(0, 0, 0, 22) } } else { bg }));
+                        sq(ui.c, b.x + 6.0, b.y + 5.0, 9.0);
+                        ui.c.fill_rect(b.x + 9.0, b.y + 8.0, 9.0, 9.0, &solid(if h.hover { if dark { rgba(60, 62, 66, 255) } else { rgba(226, 227, 229, 255) } } else { bg }));
+                        sq(ui.c, b.x + 9.0, b.y + 8.0, 9.0);
+                        ui.tooltip(b, &glove_config::tr!("Copiar o código"));
+                    }
+                    if h.clicked {
+                        ui.copy(&self.boxes[i].1);
+                        self.copied = Some((i, std::time::Instant::now()));
+                        ui.redraw = true;
                     }
                 }
                 for (b, u) in imgs {
@@ -597,13 +951,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_selection_copies_lines_and_paragraphs() {
+        let mut p = Preview::new(Kind::Markdown, Path::new("/x/a.md"));
+        let run = |y: f32, text: &str, block: usize, kind: u8| Run { x: 0.0, y, h: 20.0, px: 14.0, mono: kind == 1, bold: false, text: text.into(), block, kind };
+        p.runs = vec![run(0.0, "Um ", 0, 0), run(0.0, "texto ", 0, 0), run(20.0, "longo.", 0, 0), run(50.0, "public class A {", 1, 1), run(70.0, "    int x;", 1, 1), run(90.0, "}", 1, 1)];
+        p.sel = Some(((0, 0), (5, 1)));
+        assert_eq!(p.selected_text().unwrap(), "Um texto longo.\n\npublic class A {\n    int x;\n}");
+        // From the middle of a line, backwards.
+        p.sel = Some(((4, 6), (3, 7)));
+        assert_eq!(p.selected_text().unwrap(), "class A {\n    in");
+        p.sel = Some(((1, 2), (1, 2)));
+        assert!(p.selected_text().is_none());
+    }
+
+    #[test]
+    fn code_blocks_take_the_colors_of_their_language() {
+        assert_eq!(code_language("java").map(|l| l.id), Some("java"));
+        assert_eq!(code_language("js").map(|l| l.id), Some("javascript"));
+        assert_eq!(code_language("sh").map(|l| l.id), Some("shellscript"));
+        assert_eq!(code_language("py").map(|l| l.id), Some("python"));
+        assert!(code_language("").is_none() && code_language("nada-disso").is_none());
+        let text = "public class A { // ok\n}";
+        let spans = crate::core::colorizer::line_spans(text, code_language("java").unwrap());
+        let parts = colored_parts("public class A { // ok", &spans[0]);
+        assert_eq!(parts.iter().map(|p| p.0.as_str()).collect::<String>(), "public class A { // ok");
+        assert!(parts.iter().any(|p| p.0 == "public" && p.1 == Some(HKind::Keyword)));
+        assert!(parts.iter().any(|p| p.0.contains("// ok") && p.1 == Some(HKind::Comment)));
+    }
+
+    #[test]
     fn reads_the_markdown_in_blocks() {
         let b = parse("# Título\n\nUm **forte** e `código` com [link](https://x.org).\n\n- um\n- dois\n\n1. a\n2. b\n\n```rs\nfn x() {}\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n> citação\n");
         assert!(matches!(&b[0], Block::Heading(1, s) if s[0].text == "Título"));
         assert!(matches!(&b[1], Block::Para(s) if s.iter().any(|x| x.look.bold && x.text == "forte") && s.iter().any(|x| x.look.code) && s.iter().any(|x| x.link.as_deref() == Some("https://x.org"))));
         assert!(matches!(&b[2], Block::Item(1, m, _) if m == "•"));
         assert!(matches!(&b[5], Block::Item(1, m, _) if m == "2."));
-        assert!(b.iter().any(|x| matches!(x, Block::Code(c) if c == "fn x() {}")));
+        assert!(b.iter().any(|x| matches!(x, Block::Code(l, c) if l == "rust" && c == "fn x() {}")) || b.iter().any(|x| matches!(x, Block::Code(_, c) if c == "fn x() {}")));
         assert!(b.iter().any(|x| matches!(x, Block::Table(t) if t.len() == 2 && t[1] == vec!["1", "2"])));
         assert!(b.iter().any(|x| matches!(x, Block::Quote(_))));
     }

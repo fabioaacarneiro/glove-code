@@ -2047,7 +2047,7 @@ impl CodeApp {
             ui.c.fill_rect(r.x, r.y, 1.0, r.h, &solid(ch.border));
         }
         let inner = if p.kind == preview::Kind::Picture { r } else { Rect::new(r.x + 1.0, r.y, r.w - 1.0, r.h) };
-        let click = p.ui(ui, inner, &path, &self.mono, dark, bg);
+        let click = p.ui(ui, inner, &path, &self.mono, dark, bg, self.color_theme.as_ref().map(|t| &t.syntax));
         match click {
             Some(preview::Click::Url(u)) => glove_ui::links::open_url(&u),
             Some(preview::Click::Designer) => {
