@@ -297,6 +297,9 @@ pub struct Preview {
     focused: bool,
     /// The code block just copied, for its "Copiado".
     copied: Option<(usize, std::time::Instant)>,
+    /// The zoom of the text (1 = 100%), and when it last changed (its percentage shows a moment).
+    zoom: f32,
+    zoomed: Option<std::time::Instant>,
 }
 
 /// A piece of text of the layout (a word, a line of code), relative to the top.
@@ -325,8 +328,34 @@ pub enum Click {
 }
 
 impl Preview {
+    /// The zoom of a Markdown, from 50% to 300% (the place in the text kept).
+    pub fn zoom_to(&mut self, z: f32) {
+        if self.kind != Kind::Markdown {
+            return;
+        }
+        let z = (z * 100.0).round().clamp(50.0, 300.0) / 100.0;
+        if z != self.zoom {
+            self.scroll *= z / self.zoom;
+            self.zoom = z;
+        }
+        self.zoomed = Some(std::time::Instant::now());
+    }
+
+    pub fn is_markdown(&self) -> bool {
+        self.kind == Kind::Markdown
+    }
+
+    pub fn zoom(&self) -> f32 {
+        self.zoom
+    }
+
+    /// The last click was in it (the zoom keys are for it then).
+    pub fn has_focus(&self) -> bool {
+        self.focused
+    }
+
     pub fn new(kind: Kind, path: &Path) -> Self {
-        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None, only: false, bar: false, runs: Vec::new(), boxes: Vec::new(), sel: None, dragging: false, focused: false, copied: None }
+        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None, only: false, bar: false, runs: Vec::new(), boxes: Vec::new(), sel: None, dragging: false, focused: false, copied: None, zoom: 1.0, zoomed: None }
     }
 
     /// The text changed (the Markdown is read again).
@@ -358,6 +387,7 @@ impl Preview {
 
     fn layout(&mut self, fonts: &glove_ui::paint::Fonts, mono: &glove_ui::paint::Fonts, w: f32, base_px: f32) {
         let wq = w.round() as u32;
+        let wq = wq ^ ((base_px * 100.0).round() as u32) << 20;
         if self.lay.as_ref().is_some_and(|l| l.0 == wq) {
             return;
         }
@@ -693,7 +723,24 @@ impl Preview {
                 }
             }
             Kind::Markdown => {
-                let px = 14.0;
+                // Ctrl with the wheel, or the pinch on the touchpad, zooms the text.
+                if let Some((pts, steps)) = ui.take_ctrl_scroll_in(r) {
+                    if steps != 0.0 {
+                        // A wheel: 10% a step (up = bigger).
+                        let n = if steps.abs() < 1.0 { steps.signum() } else { steps.round().clamp(-5.0, 5.0) };
+                        self.zoom_to(self.zoom - 0.1 * n);
+                    } else {
+                        // Two fingers: smooth.
+                        self.zoom_to(self.zoom * (1.0 - pts * 0.004).clamp(0.7, 1.4));
+                    }
+                    ui.redraw = true;
+                }
+                let pinch = ui.pinch_in(r);
+                if pinch != 1.0 {
+                    self.zoom_to(self.zoom * pinch);
+                    ui.redraw = true;
+                }
+                let px = (14.0 * self.zoom).round();
                 // Longer than the view: the scroll bar at the right, the text beside it (the
                 // layout of the last frame says which; only a change lays it out again).
                 let width = |bar: bool| if bar { r.w - glove_ui::SCROLLBAR_W } else { r.w };
@@ -905,6 +952,61 @@ impl Preview {
                     if h.clicked {
                         ui.copy(&self.boxes[i].1);
                         self.copied = Some((i, std::time::Instant::now()));
+                        ui.redraw = true;
+                    }
+                }
+                // The zoom: − 100% + at the bottom right, with the mouse over the text, or
+                // while it is not 100% (the percentage back to 100% with a click).
+                let recent = self.zoomed.is_some_and(|t| t.elapsed().as_secs_f32() < 1.5);
+                if hover.hover || recent || self.zoom != 1.0 {
+                    let label = format!("{}%", (self.zoom * 100.0).round() as i32);
+                    let lw = ui.fonts.measure("300%", 11.5, false) + 10.0;
+                    let (bw, h) = (22.0, 22.0);
+                    let w = bw * 2.0 + lw;
+                    let x = r.x + text_w - w - 12.0;
+                    let y = r.y + r.h - h - 10.0;
+                    let pill = if dark { rgba(52, 54, 58, 235) } else { rgba(255, 255, 255, 240) };
+                    let edge = if dark { rgba(255, 255, 255, 30) } else { rgba(0, 0, 0, 30) };
+                    ui.c.fill(rrect(x - 1.0, y - 1.0, w + 2.0, h + 2.0, 7.0), &solid(edge));
+                    ui.c.fill(rrect(x, y, w, h, 6.0), &solid(pill));
+                    let minus = Rect::new(x, y, bw, h);
+                    let mid = Rect::new(x + bw, y, lw, h);
+                    let plus = Rect::new(x + bw + lw, y, bw, h);
+                    let hover_bg = if dark { rgba(255, 255, 255, 30) } else { rgba(0, 0, 0, 18) };
+                    for (k, rr) in [minus, mid, plus].into_iter().enumerate() {
+                        let hh = ui.hit(rr);
+                        if hh.hover {
+                            ui.c.fill(rrect(rr.x + 1.0, rr.y + 1.0, rr.w - 2.0, rr.h - 2.0, 5.0), &solid(hover_bg));
+                        }
+                        let col = if hh.hover { fg } else { dimc };
+                        let (cx, cy) = (rr.x + rr.w / 2.0, rr.y + rr.h / 2.0);
+                        match k {
+                            0 => ui.c.fill_rect(cx - 4.5, cy - 0.6, 9.0, 1.3, &solid(col)),
+                            2 => {
+                                ui.c.fill_rect(cx - 4.5, cy - 0.6, 9.0, 1.3, &solid(col));
+                                ui.c.fill_rect(cx - 0.65, cy - 4.5, 1.3, 9.0, &solid(col));
+                            }
+                            _ => {
+                                let tw = ui.fonts.measure(&label, 11.5, false);
+                                ui.fonts.draw(ui.c, &label, cx - tw / 2.0, cy + 4.0, 11.5, false, col);
+                            }
+                        }
+                        let tip = match k {
+                            0 => glove_config::tr!("Diminuir (Ctrl+−, Ctrl+roda)"),
+                            2 => glove_config::tr!("Aumentar (Ctrl+=, Ctrl+roda)"),
+                            _ => glove_config::tr!("Voltar a 100% (Ctrl+0)"),
+                        };
+                        ui.tooltip(rr, &tip);
+                        if hh.clicked {
+                            self.zoom_to(match k {
+                                0 => self.zoom - 0.1,
+                                2 => self.zoom + 0.1,
+                                _ => 1.0,
+                            });
+                            ui.redraw = true;
+                        }
+                    }
+                    if recent {
                         ui.redraw = true;
                     }
                 }

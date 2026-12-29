@@ -438,6 +438,8 @@ struct Deco<'a> {
 /// A tab taken by the mouse: it moves once the mouse goes a few points away.
 struct TabDrag {
     tab: u64,
+    /// A file dragged from the tree (opened where it is let go), not a tab.
+    file: Option<PathBuf>,
     from: u32,
     start: (f32, f32),
     moving: bool,
@@ -1492,6 +1494,17 @@ impl CodeApp {
                 let i = self.term_cur;
                 self.close_terminal(i);
             }
+            // The preview of a Markdown clicked last: the zoom is its.
+            "view.zoom_in" | "view.zoom_out" | "view.zoom_reset" if self.focused_preview().is_some() => {
+                if let Some(p) = self.focused_preview() {
+                    let z = p.zoom();
+                    p.zoom_to(match cmd {
+                        "view.zoom_in" => z + 0.1,
+                        "view.zoom_out" => z - 0.1,
+                        _ => 1.0,
+                    });
+                }
+            }
             "view.zoom_in" => self.font_size = (self.font_size + 1.0).min(48.0),
             "view.zoom_out" => self.font_size = (self.font_size - 1.0).max(7.0),
             "view.zoom_reset" => self.font_size = self.s.font_size,
@@ -2210,6 +2223,12 @@ impl CodeApp {
 
     /// Ctrl+K Ctrl+V: only the preview of the Markdown (or the SVG), in the place of the text,
     /// or the text back.
+    /// The Markdown preview of the active tab, when the last click was in it.
+    fn focused_preview(&mut self) -> Option<&mut preview::Preview> {
+        let id = self.tabs.get(self.active)?.id;
+        self.previews.get_mut(&id).filter(|p| p.has_focus() && p.is_markdown())
+    }
+
     fn toggle_preview_only(&mut self) {
         let Some(t) = self.tabs.get(self.active) else { return };
         let Some(path) = t.path.clone() else { return };
@@ -2557,6 +2576,10 @@ impl CodeApp {
             }
             if hit.clicked {
                 clicked = Some((row.path.clone(), row.is_dir, hit.double));
+            }
+            // A file dragged from here to the editor opens there (or in a new split).
+            if hit.pressed && !row.is_dir && self.tab_drag.is_none() {
+                self.tab_drag = Some(TabDrag { tab: 0, file: Some(row.path.clone()), from: u32::MAX, start: ui.pointer(), moving: false });
             }
             if ui.right_clicked(rr) {
                 right = Some((row.path.clone(), row.is_dir));
@@ -3306,9 +3329,12 @@ impl CodeApp {
                 }
                 None => {}
             }
-            // The tab under the mouse.
-            if let Some(t) = self.tabs.iter().find(|t| t.id == d.tab) {
-                let name = t.name();
+            // The tab (or the file) under the mouse.
+            let name = match &d.file {
+                Some(f) => f.file_name().map(|n| n.to_string_lossy().into_owned()),
+                None => self.tabs.iter().find(|t| t.id == d.tab).map(|t| t.name()),
+            };
+            if let Some(name) = name {
                 let w = ui.fonts.measure(&name, 12.0, true) + 24.0;
                 let (x, y) = (p.0 + 12.0, p.1 + 10.0);
                 ui.c.fill(rrect(x, y, w, 24.0, 5.0), &solid(ch.editor_bg));
@@ -3317,9 +3343,22 @@ impl CodeApp {
             }
             return;
         }
-        let d = self.tab_drag.take().unwrap();
-        if !d.moving {
+        let mut d = self.tab_drag.take().unwrap();
+        if !d.moving || target.is_none() {
             return;
+        }
+        // A file of the tree: opened first (or its tab found), then put where it was let go.
+        if let Some(f) = d.file.clone() {
+            if !self.open_file(&f, None) {
+                return;
+            }
+            let Some(t) = self.tabs.get(self.active) else { return };
+            d.tab = t.id;
+            d.from = self.groups.group_of(t.id).unwrap_or(u32::MAX);
+            if d.from == u32::MAX {
+                // Just opened: in no group yet (the next frame puts it in the focused one).
+                d.from = u32::MAX - 1;
+            }
         }
         match target {
             Some(DropAt::Strip(gid, at)) => self.groups.move_to(d.tab, gid, at),
@@ -3414,7 +3453,7 @@ impl CodeApp {
             Some(tabbar::TabAct::Select(i)) | Some(tabbar::TabAct::Press(i)) if i >= self.tabs.len() => {}
             Some(tabbar::TabAct::Close(i)) if i >= self.tabs.len() => {}
             Some(tabbar::TabAct::Press(i)) => {
-                self.tab_drag = Some(TabDrag { tab: self.tabs[i].id, from: gid, start: ui.pointer(), moving: false });
+                self.tab_drag = Some(TabDrag { tab: self.tabs[i].id, file: None, from: gid, start: ui.pointer(), moving: false });
                 if i != self.active {
                     self.push_history();
                     self.active = i;
