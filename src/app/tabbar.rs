@@ -15,6 +15,8 @@ pub enum TabAct {
     Preview,
     /// The button of the preview alone, in the place of the text.
     PreviewOnly,
+    /// The mouse went down on a tab (a drag may start).
+    Press(usize),
 }
 
 pub struct TabItem {
@@ -29,6 +31,9 @@ pub struct TabBar {
     scroll: f32,
     /// The active tab of the last frame: when it changes, it is brought into view.
     shown: Option<usize>,
+    /// Where each tab was drawn (where a dragged tab goes in), and the strip.
+    pub rects: Vec<Rect>,
+    pub strip: Rect,
 }
 
 const PX: f32 = 12.0;
@@ -67,8 +72,11 @@ impl TabBar {
         let s = ui.c.scale;
         ui.c.set_clip(Some([(area.x * s) as i32, (area.y * s) as i32, ((area.x + area.w) * s) as i32, ((area.y + area.h) * s) as i32]));
         let mut x = area.x - self.scroll;
+        self.rects.clear();
+        self.strip = area;
         for (i, (t, w)) in tabs.iter().zip(&widths).enumerate() {
             let tab = Rect::new(x, r.y, *w, r.h - 1.0);
+            self.rects.push(tab);
             x += w;
             if tab.x + tab.w < area.x || tab.x > area.x + area.w {
                 // Out of view: still an id, so those after keep theirs.
@@ -108,6 +116,9 @@ impl TabBar {
                     pb.line_to(cx + x1, cy + y1);
                     ui.c.stroke(pb.finish(), &ink, 1.3);
                 }
+            }
+            if hit.pressed && !ch_hit.hover && out.is_none() {
+                out = Some(TabAct::Press(i));
             }
             if ch_hit.clicked {
                 out = Some(TabAct::Close(i));

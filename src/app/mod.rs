@@ -23,6 +23,7 @@ mod preview;
 mod prefs;
 mod runwin;
 mod tabbar;
+mod groups;
 mod tree;
 
 use crate::core::cli::{self, Request};
@@ -255,7 +256,12 @@ pub struct CodeApp {
     roots: Vec<PathBuf>,
     /// A request of another `gcode` came: the window comes to the front.
     raise: bool,
-    tabbar: tabbar::TabBar,
+    /// The groups of tabs side by side (the splits), each with its strip.
+    groups: groups::Groups,
+    /// A tab dragged: to another place in its strip, to another group, to a new split.
+    tab_drag: Option<TabDrag>,
+    /// The line between two groups dragged: its split, where it starts and its size.
+    split_drag: Option<(Vec<bool>, f32, f32, bool)>,
     keymap: HashMap<String, &'static str>,
     root: Option<PathBuf>,
     tree: Tree,
@@ -427,6 +433,23 @@ struct Deco<'a> {
     /// The semantic colors of the server, and the plain color.
     sem: Option<&'a HashMap<usize, (u64, Vec<(usize, usize, Option<highlight::Kind>)>)>>,
     fg: Color,
+}
+
+/// A tab taken by the mouse: it moves once the mouse goes a few points away.
+struct TabDrag {
+    tab: u64,
+    from: u32,
+    start: (f32, f32),
+    moving: bool,
+}
+
+/// Where a dragged tab is let go.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum DropAt {
+    /// Into a strip of tabs, at this place.
+    Strip(u32, usize),
+    /// Into a group (its middle), or to a new group at a side of it.
+    Group(u32, Option<groups::Side>),
 }
 
 /// Between two code lenses of a line.
@@ -649,7 +672,9 @@ impl CodeApp {
             theme_list: None,
             sigwin: None,
             s,
-            tabbar: tabbar::TabBar::default(),
+            groups: groups::Groups::default(),
+            tab_drag: None,
+            split_drag: None,
         };
         let empty = req.folder.is_none() && req.files.is_empty() && req.diff.is_none();
         // A new window (Nova Janela, or `gcode` with every window busy) starts empty.
@@ -1280,6 +1305,10 @@ impl CodeApp {
             "file.new" => self.new_file(),
             "markdown.preview" => self.toggle_preview(),
             "markdown.previewOnly" => self.toggle_preview_only(),
+            "view.splitRight" => self.split_active(groups::Side::Right),
+            "view.splitDown" => self.split_active(groups::Side::Bottom),
+            "view.focusNextGroup" => self.focus_group(true),
+            "view.focusPreviousGroup" => self.focus_group(false),
             "java.new_project" => {
                 if self.newproj.is_none() {
                     // An empty folder open: the project goes inside it; else next to it.
@@ -3117,22 +3146,282 @@ impl CodeApp {
         Some(resp)
     }
 
-    fn tabs_ui(&mut self, ui: &mut Ui, r: Rect, ch: Chrome) {
+    /// The groups follow the tabs open; a click in another group gives it the keyboard
+    /// (before anything is drawn, so the click lands in its text).
+    fn sync_groups(&mut self, ui: &mut Ui) {
+        if ui.mouse_pressed() && self.tab_drag.is_none() && self.split_drag.is_none() {
+            let p = ui.pointer();
+            let hit = self.groups.list.iter().find(|g| g.id != self.groups.focus && g.rect.contains(p)).and_then(|g| g.active);
+            if let Some(i) = hit.and_then(|a| self.tabs.iter().position(|t| t.id == a)) {
+                self.push_history();
+                self.active = i;
+                self.tabs[i].view.take_focus = true;
+                self.term_focus = false;
+                ui.redraw = true;
+            }
+        }
+        let ids: Vec<u64> = self.tabs.iter().map(|t| t.id).collect();
+        let active = self.tabs.get(self.active).map(|t| t.id);
+        if let Some(o) = self.groups.sync(&ids, active) {
+            if let Some(i) = self.tabs.iter().position(|t| t.id == o) {
+                self.active = i;
+                self.tabs[i].view.take_focus = true;
+            }
+        }
+    }
+
+    /// The groups other than the focused one: their strip and the text of their tab (or its
+    /// preview), without the keyboard.
+    fn other_groups(&mut self, ui: &mut Ui, taken: &[String], ch: Chrome) {
+        let others: Vec<(u32, Rect, Option<u64>)> = self.groups.list.iter().filter(|g| g.id != self.groups.focus).map(|g| (g.id, g.rect, g.active)).collect();
+        for (gid, r, active) in others {
+            let saved = self.active;
+            let Some(i) = active.and_then(|a| self.tabs.iter().position(|t| t.id == a)) else { continue };
+            self.active = i;
+            let old = Self::clip(ui, r);
+            let body = Rect::new(r.x, r.y + TAB_STRIP_H, r.w, (r.h - TAB_STRIP_H).max(0.0));
+            ui.c.fill_rect(body.x, body.y, body.w, body.h, &solid(ch.editor_bg));
+            let id = self.tabs[i].id;
+            let pic = self.tabs[i].virt.as_deref() == Some(PICTURE);
+            let only = self.previews.get(&id).map(|p| p.only || pic);
+            match only {
+                Some(true) => self.preview_ui(ui, body, ch),
+                Some(false) => {
+                    let w = (body.w / 2.0).round();
+                    let er = Rect::new(body.x, body.y, body.w - w, body.h);
+                    scoped(ui, &format!("gcode-group-{gid}"), |ui| self.editor(ui, er, taken, true, true));
+                    self.preview_ui(ui, Rect::new(body.x + body.w - w, body.y, w, body.h), ch);
+                }
+                None => {
+                    scoped(ui, &format!("gcode-group-{gid}"), |ui| self.editor(ui, body, taken, true, true));
+                }
+            }
+            self.tabs_ui(ui, gid, Rect::new(r.x, r.y, r.w, TAB_STRIP_H), ch);
+            ui.c.set_clip(old);
+            // A tab picked in its strip moved the keyboard there; else the focused one keeps it.
+            if self.active == i && self.groups.focus != gid {
+                self.active = saved;
+            }
+        }
+    }
+
+    /// The lines between the groups, dragged to resize them.
+    fn dividers(&mut self, ui: &mut Ui, divs: &[groups::Divider], ch: Chrome) {
+        for d in divs {
+            ui.c.fill_rect(d.rect.x, d.rect.y, d.rect.w, d.rect.h, &solid(ch.border));
+            let grip = if d.row { Rect::new(d.rect.x - 3.0, d.rect.y, 7.0, d.rect.h) } else { Rect::new(d.rect.x, d.rect.y - 3.0, d.rect.w, 7.0) };
+            let h = ui.hit(grip);
+            let cursor = if d.row { glove_ui::Cursor::ColResize } else { glove_ui::Cursor::RowResize };
+            if h.hover || self.split_drag.as_ref().is_some_and(|s| s.0 == d.path) {
+                ui.set_cursor(cursor);
+            }
+            if h.pressed {
+                self.split_drag = Some((d.path.clone(), d.start, d.size, d.row));
+            }
+        }
+        if let Some((path, start, size, row)) = self.split_drag.clone() {
+            if ui.mouse_down() {
+                let p = ui.pointer();
+                let at = if row { p.0 } else { p.1 };
+                if let Some(r) = self.groups.ratio_mut(&path) {
+                    let nr = ((at - start) / size.max(1.0)).clamp(0.1, 0.9);
+                    if (nr - *r).abs() > f32::EPSILON {
+                        *r = nr;
+                        ui.redraw = true;
+                    }
+                }
+            } else {
+                self.split_drag = None;
+            }
+        }
+    }
+
+    /// Where the dragged tab would go with the mouse at `p`.
+    fn drop_at(&self, p: (f32, f32), d: &TabDrag) -> Option<DropAt> {
+        for g in &self.groups.list {
+            if !g.rect.contains(p) {
+                continue;
+            }
+            let strip = Rect::new(g.rect.x, g.rect.y, g.rect.w, TAB_STRIP_H);
+            if strip.contains(p) {
+                let at = g.bar.rects.iter().position(|r| p.0 < r.x + r.w / 2.0).unwrap_or(g.bar.rects.len());
+                return Some(DropAt::Strip(g.id, at));
+            }
+            // The edges (a third of the group) open a new group; the middle moves it in.
+            let body = Rect::new(g.rect.x, g.rect.y + TAB_STRIP_H, g.rect.w, (g.rect.h - TAB_STRIP_H).max(1.0));
+            let (fx, fy) = ((p.0 - body.x) / body.w.max(1.0), (p.1 - body.y) / body.h.max(1.0));
+            let alone = g.id == d.from && g.tabs.len() <= 1;
+            let side = [(fx, groups::Side::Left), (1.0 - fx, groups::Side::Right), (fy, groups::Side::Top), (1.0 - fy, groups::Side::Bottom)]
+                .into_iter()
+                .filter(|(v, _)| *v < 0.33)
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, s)| s)
+                .filter(|_| !alone);
+            return Some(DropAt::Group(g.id, side));
+        }
+        None
+    }
+
+    /// The dragged tab: its place shown while the mouse moves, and where it goes when let go.
+    fn tab_drag_ui(&mut self, ui: &mut Ui, ch: Chrome) {
+        let Some(d) = self.tab_drag.as_mut() else { return };
+        let p = ui.pointer();
+        if !d.moving && ((p.0 - d.start.0).abs() > 6.0 || (p.1 - d.start.1).abs() > 6.0) {
+            d.moving = true;
+        }
+        let Some(d) = self.tab_drag.as_ref() else { return };
+        let target = if d.moving { self.drop_at(p, d) } else { None };
+        if ui.mouse_down() {
+            if !d.moving {
+                return;
+            }
+            ui.redraw = true;
+            let fill = glove_ui::paint::draw::with_alpha(ch.accent, 0.16);
+            match target {
+                Some(DropAt::Strip(gid, at)) => {
+                    if let Some(g) = self.groups.get(gid) {
+                        let x = match g.bar.rects.get(at) {
+                            Some(r) => r.x,
+                            None => g.bar.rects.last().map(|r| r.x + r.w).unwrap_or(g.rect.x),
+                        };
+                        ui.c.fill_rect(x - 1.0, g.rect.y + 4.0, 2.0, TAB_STRIP_H - 8.0, &solid(ch.accent));
+                    }
+                }
+                Some(DropAt::Group(gid, side)) => {
+                    if let Some(g) = self.groups.get(gid) {
+                        let b = Rect::new(g.rect.x, g.rect.y + TAB_STRIP_H, g.rect.w, (g.rect.h - TAB_STRIP_H).max(0.0));
+                        let z = match side {
+                            Some(groups::Side::Left) => Rect::new(b.x, b.y, b.w / 2.0, b.h),
+                            Some(groups::Side::Right) => Rect::new(b.x + b.w / 2.0, b.y, b.w / 2.0, b.h),
+                            Some(groups::Side::Top) => Rect::new(b.x, b.y, b.w, b.h / 2.0),
+                            Some(groups::Side::Bottom) => Rect::new(b.x, b.y + b.h / 2.0, b.w, b.h / 2.0),
+                            None => b,
+                        };
+                        // Its own group, alone in it: nowhere to go.
+                        if !(side.is_none() && gid == d.from) {
+                            ui.c.fill(rrect(z.x + 2.0, z.y + 2.0, z.w - 4.0, z.h - 4.0, 6.0), &solid(fill));
+                            ui.c.fill_rect(z.x + 2.0, z.y + 2.0, z.w - 4.0, 1.5, &solid(glove_ui::paint::draw::with_alpha(ch.accent, 0.6)));
+                        }
+                    }
+                }
+                None => {}
+            }
+            // The tab under the mouse.
+            if let Some(t) = self.tabs.iter().find(|t| t.id == d.tab) {
+                let name = t.name();
+                let w = ui.fonts.measure(&name, 12.0, true) + 24.0;
+                let (x, y) = (p.0 + 12.0, p.1 + 10.0);
+                ui.c.fill(rrect(x, y, w, 24.0, 5.0), &solid(ch.editor_bg));
+                ui.c.fill_rect(x, y + 22.0, w, 2.0, &solid(ch.accent));
+                ui.fonts.draw(ui.c, &name, x + 12.0, y + 16.0, 12.0, true, ch.text);
+            }
+            return;
+        }
+        let d = self.tab_drag.take().unwrap();
+        if !d.moving {
+            return;
+        }
+        match target {
+            Some(DropAt::Strip(gid, at)) => self.groups.move_to(d.tab, gid, at),
+            Some(DropAt::Group(gid, Some(side))) => {
+                self.groups.split(gid, side, d.tab);
+            }
+            Some(DropAt::Group(gid, None)) if gid != d.from => {
+                let n = self.groups.get(gid).map(|g| g.tabs.len()).unwrap_or(0);
+                self.groups.move_to(d.tab, gid, n);
+            }
+            _ => return,
+        }
+        self.order_tabs();
+        if let Some(i) = self.tabs.iter().position(|t| t.id == d.tab) {
+            self.active = i;
+            self.tabs[i].view.take_focus = true;
+        }
+        self.session_dirty = true;
+        ui.redraw = true;
+    }
+
+    /// `self.tabs` in the order of the groups and their strips (the session keeps it).
+    fn order_tabs(&mut self) {
+        let order = self.groups.order();
+        let active = self.tabs.get(self.active).map(|t| t.id);
+        self.tabs.sort_by_key(|t| order.iter().position(|x| *x == t.id).unwrap_or(usize::MAX));
+        if let Some(i) = active.and_then(|a| self.tabs.iter().position(|t| t.id == a)) {
+            self.active = i;
+        }
+    }
+
+    /// The tab shown goes to a new group at a side (Ctrl+\ to the right, Ctrl+K Ctrl+\ below).
+    fn split_active(&mut self, side: groups::Side) {
+        let Some(t) = self.tabs.get(self.active) else { return };
+        let id = t.id;
+        let f = self.groups.focus;
+        if self.groups.get(f).is_some_and(|g| g.tabs.len() < 2) {
+            self.say(tr!("Abra outro arquivo neste grupo para dividir (ou arraste uma aba para a borda do editor).").to_string());
+            return;
+        }
+        self.groups.split(f, side, id);
+        self.order_tabs();
+        self.session_dirty = true;
+        self.redraw_main = true;
+    }
+
+    /// The keyboard to the group beside (Ctrl+K Ctrl+→ / Ctrl+K Ctrl+←).
+    fn focus_group(&mut self, forward: bool) {
+        let Some(g) = self.groups.neighbor(forward) else { return };
+        let Some(a) = self.groups.get(g).and_then(|g| g.active) else { return };
+        if let Some(i) = self.tabs.iter().position(|t| t.id == a) {
+            self.push_history();
+            self.active = i;
+            self.tabs[i].view.take_focus = true;
+            self.redraw_main = true;
+        }
+    }
+
+    fn tabs_ui(&mut self, ui: &mut Ui, gid: u32, r: Rect, ch: Chrome) {
         if std::mem::take(&mut self.raise) {
             ui.bring_to_front();
         }
-        let items: Vec<tabbar::TabItem> = self
-            .tabs
+        // The tabs of this group, in the order of its strip (indexes into `self.tabs`).
+        let order: Vec<usize> = self.groups.get(gid).map(|g| g.tabs.iter().filter_map(|id| self.tabs.iter().position(|t| t.id == *id)).collect()).unwrap_or_default();
+        let items: Vec<tabbar::TabItem> = order
             .iter()
+            .map(|&i| &self.tabs[i])
             .map(|t| tabbar::TabItem { title: t.name(), modified: t.doc.modified(), tip: t.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default() })
             .collect();
+        let shown = order.iter().position(|&i| i == self.active).or_else(|| {
+            let a = self.groups.get(gid).and_then(|g| g.active)?;
+            order.iter().position(|&i| self.tabs[i].id == a)
+        });
         // The button of the preview, for a Markdown or an SVG (a picture is its preview).
         let preview = self.tabs.get(self.active).and_then(|t| t.path.as_deref()).and_then(preview::kind_of).filter(|k| matches!(k, preview::Kind::Markdown | preview::Kind::Svg)).map(|_| match self.tabs.get(self.active).and_then(|t| self.previews.get(&t.id)) {
             Some(p) => (!p.only, p.only),
             None => (false, false),
         });
-        let act = scoped(ui, "gcode-tabs", |ui| self.tabbar.ui(ui, r, &items, self.active, preview, ch));
+        let mut bar = self.groups.get_mut(gid).map(|g| std::mem::take(&mut g.bar)).unwrap_or_default();
+        let act = scoped(ui, &format!("gcode-tabs-{gid}"), |ui| bar.ui(ui, r, &items, shown.unwrap_or(usize::MAX), preview, ch));
+        if let Some(g) = self.groups.get_mut(gid) {
+            g.bar = bar;
+        }
+        // From the place in the strip to the place in `self.tabs`.
+        let act = act.map(|a| match a {
+            tabbar::TabAct::Select(i) => tabbar::TabAct::Select(order.get(i).copied().unwrap_or(usize::MAX)),
+            tabbar::TabAct::Close(i) => tabbar::TabAct::Close(order.get(i).copied().unwrap_or(usize::MAX)),
+            tabbar::TabAct::Press(i) => tabbar::TabAct::Press(order.get(i).copied().unwrap_or(usize::MAX)),
+            other => other,
+        });
         match act {
+            Some(tabbar::TabAct::Select(i)) | Some(tabbar::TabAct::Press(i)) if i >= self.tabs.len() => {}
+            Some(tabbar::TabAct::Close(i)) if i >= self.tabs.len() => {}
+            Some(tabbar::TabAct::Press(i)) => {
+                self.tab_drag = Some(TabDrag { tab: self.tabs[i].id, from: gid, start: ui.pointer(), moving: false });
+                if i != self.active {
+                    self.push_history();
+                    self.active = i;
+                    self.tabs[i].view.take_focus = true;
+                    self.session_dirty = true;
+                }
+            }
             Some(tabbar::TabAct::Select(i)) => {
                 if i != self.active {
                     self.push_history();
@@ -3706,11 +3995,29 @@ impl CodeApp {
         }
         let term_full = self.s.terminal_height.clamp(80.0, (main.h - 120.0).max(80.0));
         let term_h = if self.terms.is_empty() { 0.0 } else { (term_full * ease(self.term_anim)).round() };
-        let tabs_r = Rect::new(main.x, main.y, main.w, TAB_STRIP_H);
+        // The groups of tabs (the splits): the focused one goes through all below, the others
+        // are drawn beside it (their strip and their text, without the keyboard).
+        self.sync_groups(ui);
+        let area = Rect::new(main.x, main.y, main.w, (main.h - term_h).max(0.0));
+        let divs = if zen {
+            let f = self.groups.focus;
+            if let Some(g) = self.groups.get_mut(f) {
+                g.rect = area;
+            }
+            Vec::new()
+        } else {
+            self.groups.layout(area)
+        };
+        let fr = self.groups.get(self.groups.focus).map(|g| g.rect).unwrap_or(area);
+        let tabs_r = Rect::new(fr.x, fr.y, fr.w, TAB_STRIP_H);
         let tab_h = if zen { 0.0 } else { TAB_STRIP_H };
         let crumbs_h = if self.s.breadcrumbs && !zen && !self.tabs.is_empty() { 24.0 } else { 0.0 };
-        let crumbs_r = Rect::new(main.x, main.y + tab_h, main.w, crumbs_h);
-        let mut editor_r = Rect::new(main.x, main.y + tab_h + crumbs_h, main.w, main.h - tab_h - crumbs_h - term_h);
+        let crumbs_r = Rect::new(fr.x, fr.y + tab_h, fr.w, crumbs_h);
+        let mut editor_r = Rect::new(fr.x, fr.y + tab_h + crumbs_h, fr.w, (fr.h - tab_h - crumbs_h).max(0.0));
+        if !zen && self.groups.list.len() > 1 {
+            self.other_groups(ui, &taken, ch);
+        }
+
         if zen {
             // The text in the middle, at most about 120 columns wide.
             ui.c.fill_rect(main.x, main.y, main.w, main.h, &solid(ch.editor_bg));
@@ -3815,8 +4122,15 @@ impl CodeApp {
             self.agent_review_buttons(ui, editor_r, &resp, ch);
             self.inline_ui(ui, editor_r, &resp, ch);
         }
+        // The lines between the groups after the text (the last one registered takes the
+        // press: the line's, not the text's beside it).
+        if !zen && !divs.is_empty() {
+            self.dividers(ui, &divs, ch);
+        }
         if !zen {
-            self.tabs_ui(ui, tabs_r, ch);
+            let f = self.groups.focus;
+            self.tabs_ui(ui, f, tabs_r, ch);
+            self.tab_drag_ui(ui, ch);
         }
         if term_h > 0.0 {
             // While it slides, the panel keeps its size and goes under the edge (the shell
