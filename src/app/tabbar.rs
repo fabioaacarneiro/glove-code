@@ -11,6 +11,8 @@ pub enum TabAct {
     Select(usize),
     Close(usize),
     New,
+    /// The button of the preview (Markdown, SVG): beside the text, or not.
+    Preview,
 }
 
 pub struct TabItem {
@@ -30,12 +32,14 @@ pub struct TabBar {
 const PX: f32 = 12.0;
 
 impl TabBar {
-    pub fn ui(&mut self, ui: &mut Ui, r: Rect, tabs: &[TabItem], active: usize, ch: Chrome) -> Option<TabAct> {
+    /// `preview`: the active tab has a preview (Markdown, SVG), and whether it is open.
+    pub fn ui(&mut self, ui: &mut Ui, r: Rect, tabs: &[TabItem], active: usize, preview: Option<bool>, ch: Chrome) -> Option<TabAct> {
         let mut out = None;
         ui.c.fill_rect(r.x, r.y, r.w, r.h, &solid(ch.strip_bg));
         ui.c.fill_rect(r.x, r.y + r.h - 1.0, r.w, 1.0, &solid(ch.border));
         let plus_w = 28.0;
-        let area = Rect::new(r.x, r.y, r.w - plus_w, r.h);
+        let prev_w = if preview.is_some() { 26.0 } else { 0.0 };
+        let area = Rect::new(r.x, r.y, r.w - plus_w - prev_w, r.h);
         // The widths: the title, the room of the × and the margins.
         let widths: Vec<f32> = tabs.iter().map(|t| (ui.fonts.measure(&t.title, PX, true) + 48.0).clamp(84.0, 260.0)).collect();
         let total: f32 = widths.iter().sum();
@@ -131,6 +135,36 @@ impl TabBar {
         ui.c.fill_rect(cx - 0.65, cy - 5.0, 1.3, 10.0, &solid(ch.dim));
         if ph.clicked {
             out = Some(TabAct::New);
+        }
+        ui.tooltip(plus, &glove_config::tr!("Novo arquivo (Ctrl+N)"));
+        // The preview, left of the +: a page with its two sides (the text and how it shows),
+        // the right one filled while the preview is open.
+        if let Some(open) = preview {
+            let b = Rect::new(plus.x - prev_w, plus.y, 20.0, 20.0);
+            let bh = ui.hit(b);
+            if bh.hover || open {
+                ui.c.fill(rrect(b.x, b.y, b.w, b.h, 4.0), &solid(if open { with_alpha(ch.accent, 0.18) } else { ch.row_hover }));
+            }
+            let col = if open { ch.accent } else { ch.dim };
+            let (x, y, w, h) = (b.x + 4.0, b.y + 5.0, 12.0, 10.0);
+            let t = 1.2;
+            ui.c.fill_rect(x, y, w, t, &solid(col));
+            ui.c.fill_rect(x, y + h - t, w, t, &solid(col));
+            ui.c.fill_rect(x, y, t, h, &solid(col));
+            ui.c.fill_rect(x + w - t, y, t, h, &solid(col));
+            ui.c.fill_rect(x + w / 2.0 - t / 2.0, y, t, h, &solid(col));
+            // The lines of the text on the left side.
+            for k in 0..2 {
+                ui.c.fill_rect(x + 2.2, y + 3.0 + k as f32 * 2.6, 2.6, 1.0, &solid(col));
+            }
+            if open {
+                ui.c.fill_rect(x + w / 2.0, y, w / 2.0, h, &solid(col));
+            }
+            let tip = if open { glove_config::tr!("Fechar a prévia (Ctrl+Shift+V)") } else { glove_config::tr!("Abrir a prévia ao lado (Ctrl+Shift+V)") };
+            ui.tooltip(b, &tip);
+            if bh.clicked {
+                out = Some(TabAct::Preview);
+            }
         }
         if max_scroll > 0.0 && total > area.w {
             // A thin bar shows where the view is among the tabs.

@@ -3094,7 +3094,9 @@ impl CodeApp {
             .iter()
             .map(|t| tabbar::TabItem { title: t.name(), modified: t.doc.modified(), tip: t.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default() })
             .collect();
-        let act = scoped(ui, "gcode-tabs", |ui| self.tabbar.ui(ui, r, &items, self.active, ch));
+        // The button of the preview, for a Markdown or an SVG (a picture is its preview).
+        let preview = self.tabs.get(self.active).and_then(|t| t.path.as_deref()).and_then(preview::kind_of).filter(|k| matches!(k, preview::Kind::Markdown | preview::Kind::Svg)).map(|_| self.tabs.get(self.active).is_some_and(|t| self.previews.contains_key(&t.id)));
+        let act = scoped(ui, "gcode-tabs", |ui| self.tabbar.ui(ui, r, &items, self.active, preview, ch));
         match act {
             Some(tabbar::TabAct::Select(i)) => {
                 if i != self.active {
@@ -3109,6 +3111,7 @@ impl CodeApp {
             }
             Some(tabbar::TabAct::Close(i)) => self.close_tab(i),
             Some(tabbar::TabAct::New) => self.new_file(),
+            Some(tabbar::TabAct::Preview) => self.toggle_preview(),
             None => {}
         }
     }
