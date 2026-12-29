@@ -220,6 +220,8 @@ struct Naming {
     /// The item being renamed (None: a new one).
     old: Option<PathBuf>,
     folder: bool,
+    /// A Glove Forms screen: its name becomes the one of the file.
+    screen: bool,
     name: String,
     fresh: bool,
 }
@@ -1290,6 +1292,18 @@ impl CodeApp {
                 match dir {
                     Some(d) => self.open_new_class(ui, &d),
                     None => self.say(tr!("Abra antes a pasta de um projeto Java.").to_string()),
+                }
+            }
+            "gform.new_screen" => {
+                // Beside the screen that is open, or in the project.
+                let open = self.tabs.get(self.active).and_then(|t| t.path.as_ref()).filter(|p| p.extension().is_some_and(|e| e == "gform")).and_then(|p| p.parent().map(Path::to_path_buf));
+                match open.filter(|d| self.roots.iter().any(|r| d.starts_with(r))).or_else(|| self.root.clone()) {
+                    Some(d) => {
+                        self.side = Side::Files;
+                        self.side_visible = true;
+                        self.new_screen(&d);
+                    }
+                    None => self.say(tr!("Abra antes a pasta de um projeto.").to_string()),
                 }
             }
             "java.run" => self.run_any(false),
@@ -2521,11 +2535,13 @@ impl CodeApp {
         }
         if let Some((p, is_dir)) = right.clone().filter(|(p, _)| self.roots.contains(p)) {
             // The menu of a project.
-            let _ = is_dir;
             self.tree.selected = Some(p.clone());
             let at = ui.pointer();
             let java = crate::core::java::build_of(&p.join("x")).is_some() || p.join("src").is_dir() && p.join(".classpath").is_file();
             let mut items = vec![MenuItem::new("tree.new_file", &tr!("Novo Arquivo…"), ""), MenuItem::new("tree.new_folder", &tr!("Nova Pasta…"), "")];
+            if self.has_screens(&p, is_dir) {
+                items.push(MenuItem::new("tree.new_screen", &tr!("Nova Tela…"), ""));
+            }
             if java {
                 items.push(MenuItem::new("proj.new_class", &tr!("Novo Arquivo Java…"), ""));
             }
@@ -2550,6 +2566,9 @@ impl CodeApp {
             let at = ui.pointer();
             let dir_items = is_dir;
             let mut items = vec![MenuItem::new("tree.new_file", &tr!("Novo Arquivo…"), ""), MenuItem::new("tree.new_folder", &tr!("Nova Pasta…"), "")];
+            if self.has_screens(&p, is_dir) {
+                items.push(MenuItem::new("tree.new_screen", &tr!("Nova Tela…"), ""));
+            }
             if p.iter().any(|c| c == "src") {
                 items.push(MenuItem::new("tree.new_class", &tr!("Novo Arquivo Java…"), ""));
             }
@@ -2588,6 +2607,11 @@ impl CodeApp {
         if name.is_empty() || name.contains('/') && n.old.is_some() {
             return;
         }
+        let typed = name;
+        let name = if n.screen { crate::core::gform::file_name(&typed) } else { typed.clone() };
+        if name.is_empty() {
+            return;
+        }
         let target = n.dir.join(&name);
         if target.exists() && n.old.as_ref() != Some(&target) {
             self.say(tr!("Já existe “{}” aqui.", name).to_string());
@@ -2600,7 +2624,11 @@ impl CodeApp {
                 std::fs::rename(old, &target).map(|_| self.did_rename(old, &target))
             }
             None if n.folder => std::fs::create_dir_all(&target),
-            None => target.parent().map(std::fs::create_dir_all).unwrap_or(Ok(())).and_then(|_| std::fs::write(&target, "")),
+            None => {
+                // A screen is born with its base, also from "Novo Arquivo…".
+                let text = if target.extension().is_some_and(|e| e == "gform") { crate::core::gform::blank(&typed) } else { String::new() };
+                target.parent().map(std::fs::create_dir_all).unwrap_or(Ok(())).and_then(|_| std::fs::write(&target, text))
+            }
         };
         match res {
             Ok(()) => {
@@ -2623,6 +2651,34 @@ impl CodeApp {
         }
     }
 
+    /// Is a new screen offered for this item of the tree?
+    fn has_screens(&self, p: &Path, is_dir: bool) -> bool {
+        let dir = if is_dir { p } else { p.parent().unwrap_or(p) };
+        let root = self.roots.iter().find(|r| p.starts_with(r)).map(PathBuf::as_path);
+        crate::core::gform::has_screens(root, dir)
+    }
+
+    /// Asks in the tree for the name of a new screen, in `dir` (for a whole project, in its
+    /// folder of screens).
+    fn new_screen(&mut self, dir: &Path) {
+        let root = self.roots.iter().find(|r| dir.starts_with(r)).cloned();
+        let screens = dir.join("screens");
+        let dir = if root.as_deref() == Some(dir) && screens.is_dir() { screens } else { dir.to_path_buf() };
+        // The folders down to it, open: the field goes below its row.
+        if let Some(root) = root {
+            let mut down: Vec<PathBuf> = dir.ancestors().take_while(|a| a.starts_with(&root) && *a != root).map(Path::to_path_buf).collect();
+            if self.roots.len() > 1 {
+                down.push(root);
+            }
+            for d in down.into_iter().rev() {
+                if !self.tree.rows.iter().any(|r| r.path == d && r.expanded) {
+                    self.tree.toggle(&d);
+                }
+            }
+        }
+        self.naming = Some(Naming { dir, old: None, folder: false, screen: true, name: String::new(), fresh: true });
+    }
+
     fn tree_action(&mut self, ui: &mut Ui, id: &str) {
         let Some((p, is_dir, _)) = self.tree_menu.clone() else { return };
         let dir = if is_dir { p.clone() } else { p.parent().map(Path::to_path_buf).unwrap_or_default() };
@@ -2631,11 +2687,12 @@ impl CodeApp {
                 if is_dir && !self.roots.contains(&p) && !self.tree.rows.iter().any(|r| r.path == p && r.expanded) {
                     self.tree.toggle(&p);
                 }
-                self.naming = Some(Naming { dir, old: None, folder: id == "tree.new_folder", name: String::new(), fresh: true });
+                self.naming = Some(Naming { dir, old: None, folder: id == "tree.new_folder", screen: false, name: String::new(), fresh: true });
             }
+            "tree.new_screen" => self.new_screen(&dir),
             "tree.rename" => {
                 let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                self.naming = Some(Naming { dir: p.parent().map(Path::to_path_buf).unwrap_or_default(), old: Some(p.clone()), folder: is_dir, name, fresh: true });
+                self.naming = Some(Naming { dir: p.parent().map(Path::to_path_buf).unwrap_or_default(), old: Some(p.clone()), folder: is_dir, screen: false, name, fresh: true });
             }
             "tree.trash" => {
                 if self.tabs.iter().any(|t| t.path.as_ref().is_some_and(|tp| tp.starts_with(&p)) && t.doc.modified()) {
@@ -4018,6 +4075,7 @@ impl glove_ui::App for CodeApp {
                     item("file.new", tr!("Novo Arquivo")),
                     item("java.new_project", tr!("Novo Projeto…")),
                     item("java.new_class", tr!("Novo Arquivo Java…")),
+                    item("gform.new_screen", tr!("Nova Tela…")),
                     MenuItem::Separator,
                     item("file.new_window", tr!("Nova Janela")),
                     MenuItem::Separator,

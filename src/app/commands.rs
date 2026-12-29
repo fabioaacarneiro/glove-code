@@ -143,6 +143,7 @@ pub fn all() -> Vec<Cmd> {
         c("lsp.prev_problem", tr!("Ir para o Problema Anterior"), &["Shift+F8"], &["editor::GoToPreviousDiagnostic"]),
         c("java.new_project", tr!("Arquivo: Novo Projeto…"), &[], &["projects::NewProject"]),
         c("java.new_class", tr!("Java: Novo Arquivo Java…"), &[], &[]),
+        c("gform.new_screen", tr!("Arquivo: Nova Tela…"), &[], &[]),
         c("java.run", tr!("Executar: Executar"), &["F5", "Ctrl+F5"], &[]),
         c("task.spawn", tr!("Executar: Tarefa…"), &["Ctrl+Shift+R"], &["task::Spawn"]),
         c("task.rerun", tr!("Executar: Executar a Última Tarefa"), &["Ctrl+Alt+R"], &["task::Rerun"]),

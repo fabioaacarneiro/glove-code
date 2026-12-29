@@ -1699,3 +1699,12 @@ msgstr "Open in Glove Forms"
 
 msgid "O Glove Forms (gforms) não está instalado: sudo apt install glove-forms"
 msgstr "Glove Forms (gforms) is not installed: sudo apt install glove-forms"
+
+msgid "Nova Tela…"
+msgstr "New Screen…"
+
+msgid "Arquivo: Nova Tela…"
+msgstr "File: New Screen…"
+
+msgid "Abra antes a pasta de um projeto."
+msgstr "Open the folder of a project first."

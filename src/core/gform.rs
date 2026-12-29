@@ -140,9 +140,91 @@ pub fn complete(text: &str, head: usize) -> Vec<Completion> {
     out
 }
 
+/// The file of a new screen, from the name the person typed: "Tela de Opções" makes
+/// `tela_de_opcoes.gform`. A path or a name with the extension stays as it is.
+pub fn file_name(typed: &str) -> String {
+    let t = typed.trim();
+    if t.to_lowercase().ends_with(".gform") {
+        return t.to_string();
+    }
+    let (dir, name) = t.rsplit_once('/').map_or(("", t), |(d, n)| (d, n));
+    let mut out = String::new();
+    for c in name.to_lowercase().chars() {
+        match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => out.push('a'),
+            'é' | 'ê' | 'è' | 'ë' => out.push('e'),
+            'í' | 'î' | 'ì' | 'ï' => out.push('i'),
+            'ó' | 'ô' | 'õ' | 'ò' | 'ö' => out.push('o'),
+            'ú' | 'û' | 'ù' | 'ü' => out.push('u'),
+            'ç' => out.push('c'),
+            'ñ' => out.push('n'),
+            c if c.is_alphanumeric() || c == '-' => out.push(c),
+            _ if !out.is_empty() && !out.ends_with('_') => out.push('_'),
+            _ => {}
+        }
+    }
+    let name = out.trim_end_matches('_');
+    if name.is_empty() {
+        String::new()
+    } else if dir.is_empty() {
+        format!("{name}.gform")
+    } else {
+        format!("{dir}/{name}.gform")
+    }
+}
+
+/// The title of a new screen: what was typed, or the name of its file ("minha_tela.gform" is
+/// "Minha tela").
+fn title(typed: &str) -> String {
+    let name = typed.trim().rsplit('/').next().unwrap_or("");
+    let name = match name.to_lowercase().strip_suffix(".gform") {
+        Some(n) => name[..n.len()].replace(['_', '-'], " "),
+        None => name.to_string(),
+    };
+    let mut c = name.trim().chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// A new screen: the base to draw on, in the Design tab or in Glove Forms.
+pub fn blank(typed: &str) -> String {
+    let title = title(typed).replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
+    format!(
+        r#"<!-- A screen of the app. Draw it in Glove Forms or in the Design tab of Glove Code: each
+     component is held by its anchors (top, bottom, start, end) to the parent or to another
+     component. The code talks to them by their ids. -->
+<screen title="{title}" width="460" height="360" min-width="360" min-height="300" padding="0">
+  <constraints width="fill" height="fill">
+  </constraints>
+</screen>
+"#
+    )
+}
+
+/// Does the project have Glove screens (its Cargo.toml asks for glove-ui, or `dir` has one)?
+pub fn has_screens(root: Option<&std::path::Path>, dir: &std::path::Path) -> bool {
+    let holds = |d: &std::path::Path| std::fs::read_dir(d).is_ok_and(|l| l.flatten().any(|e| e.path().extension().is_some_and(|x| x == "gform")));
+    holds(dir) || root.is_some_and(|r| holds(&r.join("screens")) || std::fs::read_to_string(r.join("Cargo.toml")).is_ok_and(|t| t.contains("glove-ui")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_screen_has_the_name_and_the_base() {
+        assert_eq!(file_name("Tela de Opções"), "tela_de_opcoes.gform");
+        assert_eq!(file_name("option"), "option.gform");
+        assert_eq!(file_name("Minha.gform"), "Minha.gform");
+        assert_eq!(file_name("admin/Usuários & Grupos"), "admin/usuarios_grupos.gform");
+        assert_eq!(file_name(" !! "), "");
+        assert_eq!(title("minha_tela.gform"), "Minha tela");
+        assert_eq!(title("admin/opções"), "Opções");
+        for name in ["Opções", "a \"b\" & <c>"] {
+            let f = glove_ui::form::Form::parse(&blank(name)).unwrap();
+            assert_eq!(f.title(), title(name));
+            assert_eq!(f.window().size.map(|s| (s.0 as u32, s.1 as u32)), Some((460, 360)));
+        }
+    }
 
     fn labels(text: &str) -> Vec<String> {
         let at = text.find('|').unwrap();
