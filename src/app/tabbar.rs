@@ -13,6 +13,8 @@ pub enum TabAct {
     New,
     /// The button of the preview (Markdown, SVG): beside the text, or not.
     Preview,
+    /// The button of the preview alone, in the place of the text.
+    PreviewOnly,
 }
 
 pub struct TabItem {
@@ -32,13 +34,14 @@ pub struct TabBar {
 const PX: f32 = 12.0;
 
 impl TabBar {
-    /// `preview`: the active tab has a preview (Markdown, SVG), and whether it is open.
-    pub fn ui(&mut self, ui: &mut Ui, r: Rect, tabs: &[TabItem], active: usize, preview: Option<bool>, ch: Chrome) -> Option<TabAct> {
+    /// `preview`: the active tab has a preview (Markdown, SVG), and how it is open (beside
+    /// the text, alone).
+    pub fn ui(&mut self, ui: &mut Ui, r: Rect, tabs: &[TabItem], active: usize, preview: Option<(bool, bool)>, ch: Chrome) -> Option<TabAct> {
         let mut out = None;
         ui.c.fill_rect(r.x, r.y, r.w, r.h, &solid(ch.strip_bg));
         ui.c.fill_rect(r.x, r.y + r.h - 1.0, r.w, 1.0, &solid(ch.border));
         let plus_w = 28.0;
-        let prev_w = if preview.is_some() { 26.0 } else { 0.0 };
+        let prev_w = if preview.is_some() { 52.0 } else { 0.0 };
         let area = Rect::new(r.x, r.y, r.w - plus_w - prev_w, r.h);
         // The widths: the title, the room of the × and the margins.
         let widths: Vec<f32> = tabs.iter().map(|t| (ui.fonts.measure(&t.title, PX, true) + 48.0).clamp(84.0, 260.0)).collect();
@@ -139,8 +142,32 @@ impl TabBar {
         ui.tooltip(plus, &glove_config::tr!("Novo arquivo (Ctrl+N)"));
         // The preview, left of the +: a page with its two sides (the text and how it shows),
         // the right one filled while the preview is open.
-        if let Some(open) = preview {
-            let b = Rect::new(plus.x - prev_w, plus.y, 20.0, 20.0);
+        if let Some((side, only)) = preview {
+            // The preview alone, left of the side one: a page with its lines of text.
+            let b = Rect::new(plus.x - 52.0, plus.y, 20.0, 20.0);
+            let bh = ui.hit(b);
+            if bh.hover || only {
+                ui.c.fill(rrect(b.x, b.y, b.w, b.h, 4.0), &solid(if only { with_alpha(ch.accent, 0.18) } else { ch.row_hover }));
+            }
+            let col = if only { ch.accent } else { ch.dim };
+            let (x, y, w, h) = (b.x + 5.0, b.y + 3.5, 10.0, 13.0);
+            let t = 1.2;
+            ui.c.fill_rect(x, y, w, t, &solid(col));
+            ui.c.fill_rect(x, y + h - t, w, t, &solid(col));
+            ui.c.fill_rect(x, y, t, h, &solid(col));
+            ui.c.fill_rect(x + w - t, y, t, h, &solid(col));
+            // A heading and its lines.
+            ui.c.fill_rect(x + 2.4, y + 3.0, 5.2, 1.6, &solid(col));
+            for k in 0..3 {
+                ui.c.fill_rect(x + 2.4, y + 6.0 + k as f32 * 2.0, if k == 2 { 3.4 } else { 5.2 }, 1.0, &solid(col));
+            }
+            let tip = if only { glove_config::tr!("Voltar ao texto (Ctrl+K Ctrl+V)") } else { glove_config::tr!("Só a prévia (Ctrl+K Ctrl+V)") };
+            ui.tooltip(b, &tip);
+            if bh.clicked {
+                out = Some(TabAct::PreviewOnly);
+            }
+            let open = side;
+            let b = Rect::new(plus.x - 26.0, plus.y, 20.0, 20.0);
             let bh = ui.hit(b);
             if bh.hover || open {
                 ui.c.fill(rrect(b.x, b.y, b.w, b.h, 4.0), &solid(if open { with_alpha(ch.accent, 0.18) } else { ch.row_hover }));

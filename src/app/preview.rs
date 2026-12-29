@@ -222,6 +222,8 @@ pub struct Preview {
     /// being typed and has an error), and the error of the text as it is.
     form: Option<glove_ui::form::Form>,
     form_error: Option<glove_ui::form::FormError>,
+    /// Only the preview, in the place of the text (the Markdown read as it shows).
+    pub only: bool,
 }
 
 /// Where a click on a link of the preview goes.
@@ -236,7 +238,7 @@ pub enum Click {
 
 impl Preview {
     pub fn new(kind: Kind, path: &Path) -> Self {
-        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None }
+        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None, only: false }
     }
 
     /// The text changed (the Markdown is read again).

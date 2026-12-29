@@ -121,6 +121,7 @@ pub fn all() -> Vec<Cmd> {
         c("view.guides", tr!("Ver: Guias de Recuo"), &[], &["editor::ToggleIndentGuides"]),
         c("view.zen", tr!("Ver: Modo Zen"), &["Ctrl+K Z", "Ctrl+K z"], &["workspace::ToggleCenteredLayout"]),
         c("markdown.preview", tr!("Markdown: Abrir Prévia ao Lado"), &["Ctrl+Shift+V", "Ctrl+K V", "Ctrl+K v"], &["markdown::OpenPreviewToTheSide"]),
+        c("markdown.previewOnly", tr!("Markdown: Só a Prévia"), &["Ctrl+K Ctrl+V"], &["markdown::OpenPreview"]),
         c("lsp.format_selection", tr!("Formatar a Seleção"), &["Ctrl+K Ctrl+F"], &["editor::FormatSelections"]),
         c("edit.indentation", tr!("Editar: Trocar o Recuo (Espaços ou Tabulação)"), &[], &[]),
         c("edit.line_endings", tr!("Editar: Trocar o Fim de Linha (LF ou CRLF)"), &[], &[]),

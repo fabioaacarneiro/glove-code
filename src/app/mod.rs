@@ -1279,6 +1279,7 @@ impl CodeApp {
         match cmd {
             "file.new" => self.new_file(),
             "markdown.preview" => self.toggle_preview(),
+            "markdown.previewOnly" => self.toggle_preview_only(),
             "java.new_project" => {
                 if self.newproj.is_none() {
                     // An empty folder open: the project goes inside it; else next to it.
@@ -2178,6 +2179,32 @@ impl CodeApp {
         }
     }
 
+    /// Ctrl+K Ctrl+V: only the preview of the Markdown (or the SVG), in the place of the text,
+    /// or the text back.
+    fn toggle_preview_only(&mut self) {
+        let Some(t) = self.tabs.get(self.active) else { return };
+        let Some(path) = t.path.clone() else { return };
+        let id = t.id;
+        match preview::kind_of(&path) {
+            Some(k @ (preview::Kind::Markdown | preview::Kind::Svg)) => match self.previews.get_mut(&id) {
+                Some(p) if p.only => {
+                    self.previews.remove(&id);
+                    if let Some(t) = self.tabs.get_mut(self.active) {
+                        t.view.take_focus = true;
+                    }
+                }
+                Some(p) => p.only = true,
+                None => {
+                    let mut p = preview::Preview::new(k, &path);
+                    p.only = true;
+                    self.previews.insert(id, p);
+                }
+            },
+            _ => self.say(tr!("A prévia é do Markdown, do SVG, das telas do Glove Forms e das imagens.").to_string()),
+        }
+        self.redraw_main = true;
+    }
+
     /// Ctrl+Shift+V: the preview of the Markdown (or the SVG) beside it, or not.
     fn toggle_preview(&mut self) {
         let Some(t) = self.tabs.get(self.active) else { return };
@@ -2189,11 +2216,16 @@ impl CodeApp {
             return;
         }
         match preview::kind_of(&path) {
-            Some(k @ (preview::Kind::Markdown | preview::Kind::Svg)) => {
-                if self.previews.remove(&id).is_none() {
+            Some(k @ (preview::Kind::Markdown | preview::Kind::Svg)) => match self.previews.get_mut(&id) {
+                // From the preview alone to beside the text.
+                Some(p) if p.only => p.only = false,
+                Some(_) => {
+                    self.previews.remove(&id);
+                }
+                None => {
                     self.previews.insert(id, preview::Preview::new(k, &path));
                 }
-            }
+            },
             _ => self.say(tr!("A prévia é do Markdown, do SVG, das telas do Glove Forms e das imagens.").to_string()),
         }
         self.redraw_main = true;
@@ -3095,7 +3127,10 @@ impl CodeApp {
             .map(|t| tabbar::TabItem { title: t.name(), modified: t.doc.modified(), tip: t.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default() })
             .collect();
         // The button of the preview, for a Markdown or an SVG (a picture is its preview).
-        let preview = self.tabs.get(self.active).and_then(|t| t.path.as_deref()).and_then(preview::kind_of).filter(|k| matches!(k, preview::Kind::Markdown | preview::Kind::Svg)).map(|_| self.tabs.get(self.active).is_some_and(|t| self.previews.contains_key(&t.id)));
+        let preview = self.tabs.get(self.active).and_then(|t| t.path.as_deref()).and_then(preview::kind_of).filter(|k| matches!(k, preview::Kind::Markdown | preview::Kind::Svg)).map(|_| match self.tabs.get(self.active).and_then(|t| self.previews.get(&t.id)) {
+            Some(p) => (!p.only, p.only),
+            None => (false, false),
+        });
         let act = scoped(ui, "gcode-tabs", |ui| self.tabbar.ui(ui, r, &items, self.active, preview, ch));
         match act {
             Some(tabbar::TabAct::Select(i)) => {
@@ -3112,6 +3147,7 @@ impl CodeApp {
             Some(tabbar::TabAct::Close(i)) => self.close_tab(i),
             Some(tabbar::TabAct::New) => self.new_file(),
             Some(tabbar::TabAct::Preview) => self.toggle_preview(),
+            Some(tabbar::TabAct::PreviewOnly) => self.toggle_preview_only(),
             None => {}
         }
     }
@@ -3717,9 +3753,10 @@ impl CodeApp {
             if pic && !self.previews.contains_key(&id) {
                 self.previews.insert(id, preview::Preview::new(preview::Kind::Picture, &path));
             }
-            if self.previews.contains_key(&id) {
-                picture = pic;
-                if pic {
+            if let Some(only) = self.previews.get(&id).map(|p| p.only) {
+                // The preview alone takes the place of the text, as a picture does.
+                picture = pic || only;
+                if pic || only {
                     prev_r = Some(editor_r);
                 } else {
                     let w = (editor_r.w / 2.0).round();
