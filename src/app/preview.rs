@@ -633,6 +633,38 @@ impl Preview {
         Some((i, run.text.chars().count()))
     }
 
+    /// The word around a place (letters, digits and `_`; another char alone).
+    fn word_at(&self, (i, n): (usize, usize)) -> ((usize, usize), (usize, usize)) {
+        let chars: Vec<char> = self.runs[i].text.chars().collect();
+        let is_w = |c: char| c.is_alphanumeric() || c == '_';
+        let n = n.min(chars.len());
+        // On the space after a word, the word before it.
+        let at = if n < chars.len() && is_w(chars[n]) { n } else if n > 0 && is_w(chars[n - 1]) { n - 1 } else { return ((i, n), (i, (n + 1).min(chars.len()))) };
+        let mut a = at;
+        while a > 0 && is_w(chars[a - 1]) {
+            a -= 1;
+        }
+        let mut b = at;
+        while b < chars.len() && is_w(chars[b]) {
+            b += 1;
+        }
+        ((i, a), (i, b))
+    }
+
+    /// The whole line of a run (the runs at its height, in its block).
+    fn line_at(&self, i: usize) -> ((usize, usize), (usize, usize)) {
+        let same = |k: usize| self.runs[k].y == self.runs[i].y && self.runs[k].block == self.runs[i].block;
+        let mut a = i;
+        while a > 0 && same(a - 1) {
+            a -= 1;
+        }
+        let mut b = i;
+        while b + 1 < self.runs.len() && same(b + 1) {
+            b += 1;
+        }
+        ((a, 0), (b, self.runs[b].text.chars().count()))
+    }
+
     /// The selection in order (start, end), when it has something.
     fn ordered(&self) -> Option<((usize, usize), (usize, usize))> {
         let (a, b) = self.sel?;
@@ -854,8 +886,28 @@ impl Preview {
                         let p = self.pos_at(ui.fonts, mono, mx - r.x, my - top);
                         self.sel = p.map(|p| (p, p));
                         self.dragging = true;
+                        // Two clicks take the word, three the line.
+                        if let Some(p) = p {
+                            match ui.click_count() {
+                                2 => {
+                                    self.sel = Some(self.word_at(p));
+                                    self.dragging = false;
+                                }
+                                n if n >= 3 => {
+                                    self.sel = Some(self.line_at(p.0));
+                                    self.dragging = false;
+                                }
+                                _ => {}
+                            }
+                        }
+                        ui.redraw = true;
                     } else if !inside {
+                        // A click out of it lets the selection go.
                         self.focused = false;
+                        if self.sel.is_some() {
+                            self.sel = None;
+                            ui.redraw = true;
+                        }
                     }
                 }
                 if self.dragging {
@@ -1147,6 +1199,17 @@ fn rasterize_svg(data: &[u8], px: u32) -> Option<Pixmap> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_clicks_take_the_word_and_three_the_line() {
+        let mut p = Preview::new(Kind::Markdown, Path::new("/x.md"));
+        let run = |x: f32, text: &str| Run { x, y: 10.0, h: 20.0, px: 14.0, mono: false, bold: false, text: text.into(), block: 0, kind: 0 };
+        p.runs = vec![run(0.0, "Olá, "), run(40.0, "mundo_x "), run(90.0, "fim")];
+        assert_eq!(p.word_at((1, 2)), ((1, 0), (1, 7)));
+        assert_eq!(p.word_at((0, 1)), ((0, 0), (0, 3)));
+        p.sel = Some(p.line_at(1));
+        assert_eq!(p.selected_text().as_deref(), Some("Olá, mundo_x fim"));
+    }
 
     #[test]
     fn the_selection_copies_lines_and_paragraphs() {

@@ -208,6 +208,9 @@ impl FindBar {
             }
         }
         if enter {
+            // The field keeps the keyboard (Enter lets it go): the next Enter goes on.
+            self.focus_field = true;
+            ui.redraw = true;
             let back = ui.mods().shift;
             if self.go(doc, !back) {
                 act = Action::Moved;
@@ -280,6 +283,10 @@ impl FindBar {
             let rr = Rect::new(fx, y + 35.0, field_w, 24.0);
             let focus = std::mem::take(&mut self.focus_replace);
             let (_, enter) = ui.text_field_in(rr, &mut self.replace, focus);
+            if enter {
+                self.focus_replace = true;
+                ui.redraw = true;
+            }
             let mut bx = fx + field_w + 4.0;
             for (i, label) in [glove_config::tr!("Substituir"), glove_config::tr!("Tudo")].iter().enumerate() {
                 let lw = ui.fonts.measure(label, 11.5, false);
