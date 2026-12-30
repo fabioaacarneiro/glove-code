@@ -309,6 +309,9 @@ pub struct Preview {
     find_cur: Option<(usize, usize)>,
     pub marks: Vec<(usize, usize)>,
     view_h: f32,
+    /// The zoom keeps a place of the text where it was on the screen: (its char in
+    /// `find_text`, its distance from the top of the view), set again after the layout.
+    anchor: Option<(usize, f32)>,
 }
 
 /// A piece of text of the layout (a word, a line of code), relative to the top.
@@ -372,10 +375,19 @@ impl Preview {
         }
         let z = (z * 100.0).round().clamp(50.0, 300.0) / 100.0;
         if z != self.zoom {
-            self.scroll *= z / self.zoom;
+            // The line at the top of the view stays there (the mouse picks another one).
+            if self.anchor.is_none() {
+                self.anchor = self.anchor_at(self.scroll);
+            }
             self.zoom = z;
         }
         self.zoomed = Some(std::time::Instant::now());
+    }
+
+    /// The place of the text at a height of the document (from the top of the view).
+    fn anchor_at(&self, y: f32) -> Option<(usize, f32)> {
+        let i = self.runs.iter().rposition(|r| r.y <= y).or((!self.runs.is_empty()).then_some(0))?;
+        Some((*self.starts.get(i)?, self.runs[i].y - self.scroll))
     }
 
     pub fn is_markdown(&self) -> bool {
@@ -392,7 +404,7 @@ impl Preview {
     }
 
     pub fn new(kind: Kind, path: &Path) -> Self {
-        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None, only: false, bar: false, runs: Vec::new(), boxes: Vec::new(), sel: None, dragging: false, focused: false, copied: None, zoom: 1.0, zoomed: None, find_text: String::new(), starts: Vec::new(), find_ver: 0, find_cur: None, marks: Vec::new(), view_h: 400.0 }
+        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None, only: false, bar: false, runs: Vec::new(), boxes: Vec::new(), sel: None, dragging: false, focused: false, copied: None, zoom: 1.0, zoomed: None, find_text: String::new(), starts: Vec::new(), find_ver: 0, find_cur: None, marks: Vec::new(), view_h: 400.0, anchor: None }
     }
 
     /// The text changed (the Markdown is read again).
@@ -824,6 +836,7 @@ impl Preview {
             }
             Kind::Markdown => {
                 // Ctrl with the wheel, or the pinch on the touchpad, zooms the text.
+                let zoom_before = self.zoom;
                 if let Some((pts, steps)) = ui.take_ctrl_scroll_in(r) {
                     if steps != 0.0 {
                         // A wheel: 10% a step (up = bigger).
@@ -840,6 +853,11 @@ impl Preview {
                     self.zoom_to(self.zoom * pinch);
                     ui.redraw = true;
                 }
+                // The place under the mouse stays under it while the zoom changes.
+                if self.zoom != zoom_before {
+                    let (_, py) = ui.pointer();
+                    self.anchor = self.anchor_at(py - r.y + self.scroll);
+                }
                 let px = (14.0 * self.zoom).round();
                 self.view_h = r.h;
                 // Longer than the view: the scroll bar at the right, the text beside it (the
@@ -851,6 +869,12 @@ impl Preview {
                     self.bar = !self.bar;
                     self.layout(ui.fonts, mono, width(self.bar), px);
                     total = self.lay.as_ref().map(|l| l.1).unwrap_or(0.0);
+                }
+                if let Some((off, dy)) = self.anchor.take() {
+                    let i = self.starts.partition_point(|&st| st <= off).saturating_sub(1);
+                    if let Some(run) = self.runs.get(i) {
+                        self.scroll = (run.y - dy).clamp(0.0, (total - r.h).max(0.0));
+                    }
                 }
                 let bar = self.bar;
                 let wheel = ui.scroll_in(r);

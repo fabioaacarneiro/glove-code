@@ -6,7 +6,7 @@ exclude = ["ui"]
 [package]
 name = "glove-code"
 # The version of Glove Code (its own: it left the Glove repository at 1.0.0).
-version = "1.5.9"
+version = "1.5.10"
 edition = "2024"
 rust-version = "1.89"
 license = "GPL-3.0-or-later"
