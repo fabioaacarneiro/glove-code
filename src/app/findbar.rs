@@ -22,6 +22,49 @@ pub struct FindBar {
     focus_replace: bool,
 }
 
+/// What the bar searches: the text of the editor, or the Markdown as the preview shows it
+/// (that one is only read: no replace).
+pub trait Target {
+    fn version(&self) -> u64;
+    fn text(&self) -> String;
+    /// The place of the cursor: (start, end) in the text.
+    fn sel(&self) -> (usize, usize);
+    /// Goes to a match (selects it, and the view follows).
+    fn select(&mut self, a: usize, b: usize);
+    fn editable(&self) -> bool {
+        false
+    }
+    fn slice(&self, a: usize, b: usize) -> String {
+        self.text().chars().skip(a).take(b.saturating_sub(a)).collect()
+    }
+    fn edit(&mut self, _edits: Vec<(usize, usize, String)>) {}
+}
+
+impl Target for CodeDoc {
+    fn version(&self) -> u64 {
+        self.version
+    }
+    fn text(&self) -> String {
+        CodeDoc::text(self)
+    }
+    fn sel(&self) -> (usize, usize) {
+        let p = self.primary_sel();
+        (p.start(), p.end())
+    }
+    fn select(&mut self, a: usize, b: usize) {
+        self.set_sels(vec![Sel::new(a, b)]);
+    }
+    fn editable(&self) -> bool {
+        true
+    }
+    fn slice(&self, a: usize, b: usize) -> String {
+        CodeDoc::slice(self, a, b)
+    }
+    fn edit(&mut self, edits: Vec<(usize, usize, String)>) {
+        self.apply_edits(edits);
+    }
+}
+
 pub enum Action {
     None,
     Close,
@@ -49,8 +92,8 @@ impl FindBar {
     }
 
     /// Recomputes the places when the text or the query changed.
-    pub fn update(&mut self, doc_id: u64, doc: &CodeDoc) {
-        let key = (doc_id, doc.version, self.q.clone());
+    pub fn update(&mut self, doc_id: u64, doc: &dyn Target) {
+        let key = (doc_id, doc.version(), self.q.clone());
         if self.computed.as_ref() == Some(&key) {
             return;
         }
@@ -64,51 +107,52 @@ impl FindBar {
                 self.error = Some(e);
             }
         }
-        let head = doc.primary_sel().start();
+        let head = doc.sel().0;
         self.current = self.matches.iter().position(|(a, _)| *a >= head).or(if self.matches.is_empty() { None } else { Some(0) });
         self.computed = Some(key);
     }
 
-    pub fn go(&mut self, doc: &mut CodeDoc, forward: bool) -> bool {
+    pub fn go(&mut self, doc: &mut dyn Target, forward: bool) -> bool {
         if self.matches.is_empty() {
             return false;
         }
-        let p = doc.primary_sel();
+        let (ps, pe) = doc.sel();
         let i = if forward {
-            self.matches.iter().position(|(a, _)| *a >= p.end() && (*a, p.end()) != (p.start(), p.start()) && *a != p.start()).unwrap_or(0)
+            self.matches.iter().position(|(a, _)| *a >= pe && *a != ps).unwrap_or(0)
         } else {
-            self.matches.iter().rposition(|(a, _)| *a < p.start()).unwrap_or(self.matches.len() - 1)
+            self.matches.iter().rposition(|(a, _)| *a < ps).unwrap_or(self.matches.len() - 1)
         };
         self.current = Some(i);
         let (a, b) = self.matches[i];
-        doc.set_sels(vec![Sel::new(a, b)]);
+        doc.select(a, b);
         true
     }
 
-    fn replace_current(&mut self, doc: &mut CodeDoc) -> bool {
-        let p = doc.primary_sel();
-        if let Some(&(a, b)) = self.matches.iter().find(|(a, b)| *a == p.start() && *b == p.end()) {
+    fn replace_current(&mut self, doc: &mut dyn Target) -> bool {
+        let p = doc.sel();
+        if let Some(&(a, b)) = self.matches.iter().find(|m| **m == p) {
             let with = self.q.replacement(&doc.slice(a, b), &self.replace);
-            doc.apply_edits(vec![(a, b, with)]);
+            doc.edit(vec![(a, b, with)]);
             self.computed = None;
             return true;
         }
         false
     }
 
-    fn replace_all(&mut self, doc: &mut CodeDoc) -> usize {
+    fn replace_all(&mut self, doc: &mut dyn Target) -> usize {
         let edits: Vec<(usize, usize, String)> = self.matches.iter().map(|&(a, b)| (a, b, self.q.replacement(&doc.slice(a, b), &self.replace))).collect();
         let n = edits.len();
-        doc.apply_edits(edits);
+        doc.edit(edits);
         self.computed = None;
         n
     }
 
     /// Draws the bar at the top right of `editor` and handles its keys. `dark` picks the colors.
-    pub fn ui(&mut self, ui: &mut Ui, editor: Rect, doc_id: u64, doc: &mut CodeDoc, dark: bool) -> Action {
+    pub fn ui(&mut self, ui: &mut Ui, editor: Rect, doc_id: u64, doc: &mut dyn Target, dark: bool) -> Action {
         self.update(doc_id, doc);
+        let show_replace = self.show_replace && doc.editable();
         let w = (editor.w - 40.0).clamp(260.0, 460.0);
-        let rows = if self.show_replace { 2.0 } else { 1.0 };
+        let rows = if show_replace { 2.0 } else { 1.0 };
         let h = 8.0 + rows * 30.0;
         let x = editor.x + editor.w - w - 24.0;
         let y = editor.y + 4.0;
@@ -134,7 +178,7 @@ impl FindBar {
                 "Alt+R" => {
                     self.q.regex = !self.q.regex;
                 }
-                "Ctrl+Alt+Return" if self.show_replace => {
+                "Ctrl+Alt+Return" if show_replace => {
                     self.update(doc_id, doc);
                     if self.replace_all(doc) > 0 {
                         act = Action::Changed;
@@ -159,7 +203,7 @@ impl FindBar {
             // Typing goes to the first place from the cursor on.
             if let Some(i) = self.current {
                 let (a, b) = self.matches[i];
-                doc.set_sels(vec![Sel::new(a, b)]);
+                doc.select(a, b);
                 act = Action::Moved;
             }
         }
@@ -232,7 +276,7 @@ impl FindBar {
             tx += 22.0;
         }
         // Replace row.
-        if self.show_replace {
+        if show_replace {
             let rr = Rect::new(fx, y + 35.0, field_w, 24.0);
             let focus = std::mem::take(&mut self.focus_replace);
             let (_, enter) = ui.text_field_in(rr, &mut self.replace, focus);
@@ -269,8 +313,14 @@ impl FindBar {
     }
 
     /// The match the selection is on.
-    pub fn current_index(&self, doc: &CodeDoc) -> Option<usize> {
-        let p = doc.primary_sel();
-        self.matches.iter().position(|(a, b)| *a == p.start() && *b == p.end()).or(self.current)
+    pub fn current_index(&self, doc: &dyn Target) -> Option<usize> {
+        let p = doc.sel();
+        self.matches.iter().position(|m| *m == p).or(self.current)
+    }
+
+    /// The match the cursor is on (drawn in a stronger color).
+    pub fn current_match(&self, doc: &dyn Target) -> Option<(usize, usize)> {
+        let p = doc.sel();
+        self.matches.iter().copied().find(|m| *m == p)
     }
 }

@@ -300,6 +300,15 @@ pub struct Preview {
     /// The zoom of the text (1 = 100%), and when it last changed (its percentage shows a moment).
     zoom: f32,
     zoomed: Option<std::time::Instant>,
+    /// The text as it shows (the runs joined), where each run starts in it, and a number
+    /// that changes with it: what the find bar searches when the preview is alone.
+    find_text: String,
+    starts: Vec<usize>,
+    find_ver: u64,
+    /// The match the find bar went to, and all of them (char ranges of `find_text`).
+    find_cur: Option<(usize, usize)>,
+    pub marks: Vec<(usize, usize)>,
+    view_h: f32,
 }
 
 /// A piece of text of the layout (a word, a line of code), relative to the top.
@@ -315,6 +324,34 @@ struct Run {
     block: usize,
     /// 0 text, 1 a line of code, 2 a list item, 3 a cell of a table.
     kind: u8,
+}
+
+/// The find bar over the preview alone: it searches the text as it shows.
+impl super::findbar::Target for Preview {
+    fn version(&self) -> u64 {
+        self.find_ver
+    }
+    fn text(&self) -> String {
+        self.find_text.clone()
+    }
+    fn sel(&self) -> (usize, usize) {
+        // The match it went to, or the top of what is in view.
+        self.find_cur.unwrap_or_else(|| {
+            let i = self.runs.iter().position(|r| r.y + r.h > self.scroll).unwrap_or(0);
+            let s = self.starts.get(i).copied().unwrap_or(0);
+            (s, s)
+        })
+    }
+    fn select(&mut self, a: usize, b: usize) {
+        self.find_cur = Some((a, b));
+        // The view goes to it when it is out (a third from the top).
+        let i = self.starts.partition_point(|&s| s <= a).saturating_sub(1);
+        if let Some(run) = self.runs.get(i) {
+            if run.y < self.scroll + 8.0 || run.y + run.h > self.scroll + self.view_h - 40.0 {
+                self.scroll = (run.y - self.view_h / 3.0).max(0.0);
+            }
+        }
+    }
 }
 
 /// Where a click on a link of the preview goes.
@@ -355,7 +392,7 @@ impl Preview {
     }
 
     pub fn new(kind: Kind, path: &Path) -> Self {
-        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None, only: false, bar: false, runs: Vec::new(), boxes: Vec::new(), sel: None, dragging: false, focused: false, copied: None, zoom: 1.0, zoomed: None }
+        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None, only: false, bar: false, runs: Vec::new(), boxes: Vec::new(), sel: None, dragging: false, focused: false, copied: None, zoom: 1.0, zoomed: None, find_text: String::new(), starts: Vec::new(), find_ver: 0, find_cur: None, marks: Vec::new(), view_h: 400.0 }
     }
 
     /// The text changed (the Markdown is read again).
@@ -524,6 +561,37 @@ impl Preview {
                 _ => {}
             }
         }
+        // The text for the find bar: the runs in order, a line or a paragraph apart.
+        let mut text = String::new();
+        let mut starts = Vec::with_capacity(runs.len());
+        let mut last: Option<&Run> = None;
+        // In chars (the find places are).
+        let mut n = 0;
+        for run in &runs {
+            let before = text.len();
+            if let Some(p) = last {
+                if p.block != run.block {
+                    text.push('\n');
+                } else if p.y != run.y && (run.kind == 1 || run.kind == 3) {
+                    text.push('\n');
+                } else if run.kind == 3 && p.y == run.y {
+                    text.push('\t');
+                } else if p.y != run.y && !text.ends_with(' ') {
+                    text.push(' ');
+                }
+            }
+            n += text.len() - before;
+            starts.push(n);
+            n += run.text.chars().count();
+            text.push_str(&run.text);
+            last = Some(run);
+        }
+        if text != self.find_text {
+            self.find_text = text;
+            self.find_ver += 1;
+            self.find_cur = None;
+        }
+        self.starts = starts;
         self.runs = runs;
         self.boxes = boxes;
         self.sel = None;
@@ -741,6 +809,7 @@ impl Preview {
                     ui.redraw = true;
                 }
                 let px = (14.0 * self.zoom).round();
+                self.view_h = r.h;
                 // Longer than the view: the scroll bar at the right, the text beside it (the
                 // layout of the last frame says which; only a change lays it out again).
                 let width = |bar: bool| if bar { r.w - glove_ui::SCROLLBAR_W } else { r.w };
@@ -828,6 +897,33 @@ impl Preview {
                 }
                 let top = r.y - self.scroll;
                 let selecting = self.ordered().is_some();
+                // The places the find bar found, the one it went to stronger.
+                if !self.marks.is_empty() {
+                    let all = if dark { rgba(100, 80, 20, 255) } else { rgba(255, 226, 140, 255) };
+                    let cur = if dark { rgba(196, 110, 20, 255) } else { rgba(255, 166, 50, 255) };
+                    for (i, run) in self.runs.iter().enumerate() {
+                        let y = top + run.y;
+                        if y > r.y + r.h || y + run.h < r.y {
+                            continue;
+                        }
+                        let (s0, s1) = (self.starts[i], self.starts[i] + run.text.chars().count());
+                        let k = self.marks.partition_point(|m| m.1 <= s0);
+                        for m in &self.marks[k..] {
+                            if m.0 >= s1 {
+                                break;
+                            }
+                            let f = if run.mono { mono } else { ui.fonts };
+                            let (a, b) = (m.0.max(s0) - s0, m.1.min(s1) - s0);
+                            let cut = |n: usize| run.text.char_indices().nth(n).map(|(b, _)| b).unwrap_or(run.text.len());
+                            let (pa, pb) = (&run.text[..cut(a)], &run.text[..cut(b)]);
+                            let xa = f.measure(pa, run.px, run.bold);
+                            let xb = f.measure(pb.trim_end(), run.px, run.bold).max(xa + 2.0);
+                            let rr = Rect::new(r.x + run.x + xa, y + 1.0, xb - xa, run.h - 2.0);
+                            let c = if self.find_cur == Some(*m) { cur } else { all };
+                            ui.c.fill(rrect(rr.x - 1.0, rr.y, rr.w + 2.0, rr.h, 3.0), &solid(c));
+                        }
+                    }
+                }
                 let mut imgs = Vec::new();
                 if let Some((_, _, items)) = &self.lay {
                     for it in items {

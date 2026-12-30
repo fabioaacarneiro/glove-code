@@ -419,6 +419,9 @@ struct Deco<'a> {
     syntax: Option<&'a std::collections::HashMap<highlight::Kind, [u8; 4]>>,
     matches: &'a [(usize, usize)],
     match_bg: Color,
+    /// The match the find bar went to: stronger than the others.
+    current: Option<(usize, usize)>,
+    current_bg: Color,
     diags: &'a [crate::core::lsp::Diagnostic],
     utf8: bool,
     /// The lines with a bookmark.
@@ -453,6 +456,9 @@ enum DropAt {
     /// Into a group (its middle), or to a new group at a side of it.
     Group(u32, Option<groups::Side>),
 }
+
+/// The find bar's id of the preview of a tab (its own text, apart from the tab's).
+const PREVIEW_FIND: u64 = 1 << 62;
 
 /// Between two code lenses of a line.
 const LENS_SEP: &str = "  |  ";
@@ -492,7 +498,8 @@ impl Decorate for Deco<'_> {
                 if a > le {
                     break;
                 }
-                st.backgrounds.push((a.max(ls) - ls, b.min(le) - ls, self.match_bg));
+                let c = if self.current == Some((a, b)) { self.current_bg } else { self.match_bg };
+                st.backgrounds.push((a.max(ls) - ls, b.min(le) - ls, c));
             }
         }
         if self.added.binary_search(&line).is_ok() {
@@ -2089,6 +2096,11 @@ impl CodeApp {
             ui.c.fill_rect(r.x, r.y, 1.0, r.h, &solid(ch.border));
         }
         let inner = if p.kind == preview::Kind::Picture { r } else { Rect::new(r.x + 1.0, r.y, r.w - 1.0, r.h) };
+        // The places of the find bar (when it searches the preview).
+        p.marks.clear();
+        if let Some(f) = self.find.as_ref().filter(|f| f.computed_for(id | PREVIEW_FIND)) {
+            p.marks.extend_from_slice(&f.matches);
+        }
         let click = p.ui(ui, inner, &path, &self.mono, dark, bg, self.color_theme.as_ref().map(|t| &t.syntax));
         match click {
             Some(preview::Click::Url(u)) => glove_ui::links::open_url(&u),
@@ -3123,6 +3135,15 @@ impl CodeApp {
             };
             (ls.show_whitespace, ls.rulers.clone(), ls.indent_guides, ls.soft_wrap)
         };
+        // The match the find bar went to: orange, apart from the others (it is the selection
+        // too, so the selection takes its color).
+        let current = self.find.as_ref().filter(|f| f.computed_for(self.tabs[i].id)).and_then(|f| f.current_match(&self.tabs[i].doc));
+        let current_bg = if dark { rgba(196, 110, 20, 255) } else { rgba(255, 166, 50, 255) };
+        let mut colors = colors;
+        if current.is_some() {
+            colors.selection = current_bg;
+            colors.selection_inactive = current_bg;
+        }
         let blink_on = !self.s.cursor_blink || (self.activity.elapsed().as_millis() / BLINK.as_millis()) % 2 == 0;
         let look = CodeLook {
             font: &self.mono,
@@ -3160,7 +3181,7 @@ impl CodeApp {
         let marks = t.doc.mark_lines();
         let lens_color = if dark { rgba(140, 146, 156, 255) } else { rgba(120, 126, 136, 255) };
         let sem = self.ide.sem.get(&t.id).map(|s| &s.lines);
-        let mut deco = Deco { lenses: &lenses, lens_color, inline_diags: self.s.inline_diagnostics, sem, fg: look.colors.fg, spans: &t.spans, dark, syntax: self.color_theme.as_ref().map(|t| &t.syntax), matches, match_bg, diags, utf8, marks: &marks, added: &added };
+        let mut deco = Deco { lenses: &lenses, lens_color, inline_diags: self.s.inline_diagnostics, sem, fg: look.colors.fg, spans: &t.spans, dark, syntax: self.color_theme.as_ref().map(|t| &t.syntax), matches, match_bg, current, current_bg, diags, utf8, marks: &marks, added: &added };
         let skip = |k: &glove_ui::ui::KeyPress| modal || taken.iter().any(|c| c == &k.combo);
         let resp = scoped(ui, "gcode-editor", |ui| ui.code_view(&mut t.doc, &mut t.view, &look, &mut deco, &skip, r));
         if resp.moved {
@@ -4195,7 +4216,19 @@ impl CodeApp {
         }
 
         // ---- Find bar ----
-        if let (Some(f), Some(t)) = (&mut self.find, self.tabs.get_mut(self.active)) {
+        // The Markdown alone in its preview: the bar searches the text as it shows.
+        let prev_find = self.tabs.get(self.active).map(|t| t.id).filter(|id| self.previews.get(id).is_some_and(|p| p.only && p.is_markdown()));
+        if let (Some(f), Some(id)) = (&mut self.find, prev_find) {
+            let p = self.previews.get_mut(&id).expect("preview");
+            match scoped(ui, "gcode-find", |ui| f.ui(ui, editor_r, id | PREVIEW_FIND, p, dark)) {
+                findbar::Action::Close => {
+                    self.find = None;
+                    p.marks.clear();
+                }
+                findbar::Action::Moved | findbar::Action::Changed => ui.redraw = true,
+                findbar::Action::None => {}
+            }
+        } else if let (Some(f), Some(t)) = (&mut self.find, self.tabs.get_mut(self.active)) {
             match scoped(ui, "gcode-find", |ui| f.ui(ui, editor_r, t.id, &mut t.doc, dark)) {
                 findbar::Action::Close => {
                     self.find = None;

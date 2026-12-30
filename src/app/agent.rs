@@ -1762,8 +1762,12 @@ impl CodeApp {
         let empty = self.agent.input.is_empty();
         if empty {
             let hint = tr!("Escreva para o Claude (Enter envia, Shift+Enter quebra a linha)");
-            let t = ui.fonts.ellipsize(&hint, PX - 1.0, false, inner.w - 16.0);
-            ui.fonts.draw(ui.c, &t, inner.x + 6.0, inner.y + 14.0, PX - 1.0, false, ch.dim);
+            // Where the cursor stands: the hint starts at it, on its line.
+            let (cx, cy) = resp.cursor_xy;
+            let px = PX - 1.0;
+            let base = cy + ((resp.line_h - px * 1.17) / 2.0).max(0.0) + fonts.mono_metrics(px).1;
+            let t = ui.fonts.ellipsize(&hint, px, false, inner.x + inner.w - cx - 10.0);
+            ui.fonts.draw(ui.c, &t, cx, base, px, false, ch.dim);
         }
         let mut send = false;
         if resp.focused {
