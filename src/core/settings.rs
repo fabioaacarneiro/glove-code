@@ -103,6 +103,8 @@ pub struct Settings {
     pub match_brackets: bool,
     /// The brackets in colors by depth.
     pub colorize_brackets: bool,
+    /// Ctrl with the mouse wheel (or two fingers) zooms the text of the editor.
+    pub mouse_wheel_zoom: bool,
     /// The path and the symbol above the editor.
     pub breadcrumbs: bool,
     /// The abbreviations of the Emmet (HTML, JSX, CSS) expand with Tab.
@@ -157,6 +159,7 @@ impl Default for Settings {
             folding: true,
             match_brackets: true,
             colorize_brackets: true,
+            mouse_wheel_zoom: true,
             breadcrumbs: true,
             emmet: true,
             auto_close_tags: true,
@@ -367,6 +370,9 @@ impl Settings {
         if let Some(b) = v.get("colorize_brackets").and_then(Value::as_bool) {
             s.colorize_brackets = b;
         }
+        if let Some(b) = v.get("mouse_wheel_zoom").and_then(Value::as_bool) {
+            s.mouse_wheel_zoom = b;
+        }
         if let Some(b) = v.pointer("/toolbar/breadcrumbs").and_then(Value::as_bool) {
             s.breadcrumbs = b;
         }
@@ -489,6 +495,7 @@ impl Settings {
             "sticky_scroll": { "enabled": self.sticky_scroll },
             "match_brackets": self.match_brackets,
             "colorize_brackets": self.colorize_brackets,
+            "mouse_wheel_zoom": self.mouse_wheel_zoom,
             "toolbar": { "breadcrumbs": self.breadcrumbs },
             "emmet": self.emmet,
             "auto_close_tags": self.auto_close_tags,
@@ -672,7 +679,7 @@ pub fn from_vscode(v: &Value) -> Value {
             out.insert(zed.into(), if zed == "minimap" { json!({ "show": if b { "always" } else { "never" } }) } else { json!({ "enabled": b }) });
         }
     }
-    for (vs, key) in [("editor.bracketPairColorization.enabled", "colorize_brackets"), ("editor.linkedEditing", "linked_edits"), ("editor.autoIndentOnPaste", "auto_indent_on_paste"), ("html.autoClosingTags", "auto_close_tags"), ("emmet.showExpandedAbbreviation", "emmet")] {
+    for (vs, key) in [("editor.bracketPairColorization.enabled", "colorize_brackets"), ("editor.mouseWheelZoom", "mouse_wheel_zoom"), ("editor.linkedEditing", "linked_edits"), ("editor.autoIndentOnPaste", "auto_indent_on_paste"), ("html.autoClosingTags", "auto_close_tags"), ("emmet.showExpandedAbbreviation", "emmet")] {
         match get(vs) {
             Some(Value::Bool(b)) => {
                 out.insert(key.into(), json!(b));

@@ -74,6 +74,7 @@ const TOGGLES: &[Toggle] = &[
     toggle!(Editor, "Destacar o par do parêntese", "match_brackets", match_brackets),
     toggle!(Editor, "Parênteses coloridos pela profundidade", "colorize_brackets", colorize_brackets),
     toggle!(Editor, "Caminho e símbolo acima do editor", "toolbar.breadcrumbs", breadcrumbs),
+    toggle!(Editor, "Zoom com Ctrl e a roda do mouse", "mouse_wheel_zoom", mouse_wheel_zoom),
     toggle!(Editing, "Fechar parênteses e aspas", "use_autoclose", autoclose),
     toggle!(Editing, "Tab pula o fechamento (Tab Out)", "tab_out", tab_out),
     toggle!(Editing, "Recuar as linhas coladas", "auto_indent_on_paste", auto_indent_on_paste),

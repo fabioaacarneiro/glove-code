@@ -309,6 +309,8 @@ pub struct CodeApp {
     naming: Option<Naming>,
     tree_menu: Option<(PathBuf, bool, (f32, f32))>,
     activity: Instant,
+    /// The two fingers with Ctrl add up here until a point of the font.
+    wheel_zoom: f32,
     tree_drag: Option<(f32, f32)>,
     history: Vec<(Option<PathBuf>, usize)>,
     future: Vec<(Option<PathBuf>, usize)>,
@@ -641,6 +643,7 @@ impl CodeApp {
             naming: None,
             tree_menu: None,
             activity: Instant::now(),
+            wheel_zoom: 0.0,
             tree_drag: None,
             history: Vec::new(),
             future: Vec::new(),
@@ -3102,6 +3105,24 @@ impl CodeApp {
             ui.fonts.draw(ui.c, &msg, r.x + (r.w - w) / 2.0, r.y + r.h / 2.0, 13.0, false, rgba(140, 144, 150, 255));
             return None;
         };
+        // Ctrl with the wheel (or two fingers on the touchpad) zooms the text, when the
+        // settings say so: a point of the font a step of the wheel (up = bigger).
+        if self.s.mouse_wheel_zoom && !modal {
+            if let Some((pts, steps)) = ui.take_ctrl_scroll_in(r) {
+                let d = if steps != 0.0 {
+                    if steps.abs() < 1.0 { -steps.signum() } else { -steps.round().clamp(-5.0, 5.0) }
+                } else {
+                    self.wheel_zoom -= pts / 30.0;
+                    let n = self.wheel_zoom.trunc();
+                    self.wheel_zoom -= n;
+                    n
+                };
+                if d != 0.0 {
+                    self.font_size = (self.font_size + d).clamp(7.0, 48.0);
+                    ui.redraw = true;
+                }
+            }
+        }
         // The pairs of the language and the Tab Out, as the settings say.
         {
             let t = &mut self.tabs[i];
