@@ -87,6 +87,11 @@ pub struct OpenFile {
     /// The preview of a Markdown or an SVG: Some(true) alone in the place of the text,
     /// Some(false) beside it.
     pub preview: Option<bool>,
+    /// The place of the preview: the text at its top (an offset of the preview's text) and
+    /// its distance from the top of the view.
+    pub preview_at: Option<(usize, f32)>,
+    /// The zoom of the preview of a Markdown (0: the normal one).
+    pub preview_zoom: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -197,7 +202,7 @@ mod tests {
     fn the_state_of_a_project_comes_back() {
         let dir = std::env::temp_dir().join(format!("glove-code-projeto-{}", std::process::id()));
         let st = ProjectState {
-            files: vec![OpenFile { path: dir.join("a.rs"), cursor: 12, scroll: 40.0, preview: None }, OpenFile { path: dir.join("README.md"), cursor: 0, scroll: 0.0, preview: Some(true) }],
+            files: vec![OpenFile { path: dir.join("a.rs"), cursor: 12, scroll: 40.0, ..Default::default() }, OpenFile { path: dir.join("README.md"), cursor: 0, scroll: 0.0, preview: Some(true), preview_at: Some((4210, -12.0)), preview_zoom: 1.2 }],
             current: 1,
             layout: Some(Layout::Split { row: true, ratio: 0.4, a: Box::new(Layout::Group { files: vec![0], active: 0 }), b: Box::new(Layout::Group { files: vec![1], active: 0 }) }),
             focus: 1,

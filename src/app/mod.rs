@@ -1283,7 +1283,11 @@ impl CodeApp {
         let kept: Vec<&Tab> = self.tabs.iter().filter(|t| t.path.is_some() && t.virt.as_deref().is_none_or(|v| v == PICTURE)).collect();
         let files = kept
             .iter()
-            .map(|t| OpenFile { path: t.path.clone().unwrap_or_default(), cursor: t.doc.primary_sel().head, scroll: t.view.scroll_y, preview: self.previews.get(&t.id).filter(|p| matches!(p.kind, preview::Kind::Markdown | preview::Kind::Svg)).map(|p| p.only) })
+            .map(|t| {
+                let pv = self.previews.get(&t.id).filter(|p| matches!(p.kind, preview::Kind::Markdown | preview::Kind::Svg));
+                let (preview_at, preview_zoom) = pv.map(|p| p.place()).unwrap_or((None, 0.0));
+                OpenFile { path: t.path.clone().unwrap_or_default(), cursor: t.doc.primary_sel().head, scroll: t.view.scroll_y, preview: pv.map(|p| p.only), preview_at, preview_zoom }
+            })
             .collect();
         let place = |id: u64| kept.iter().position(|t| t.id == id);
         let (layout, focus) = self.groups.to_layout(&place);
@@ -1303,11 +1307,15 @@ impl CodeApp {
             let t = &mut self.tabs[i];
             let c = f.cursor.min(t.doc.len());
             t.doc.set_sels(vec![Sel::new(c, c)]);
+            // The scroll as it was, not the cursor's place: one scrolls a long file without
+            // moving the cursor (it stays at the top while the reading is far below).
+            t.doc.reveal = false;
             t.view.scroll_y = f.scroll.max(0.0);
             let id = t.id;
             if let (Some(only), Some(k @ (preview::Kind::Markdown | preview::Kind::Svg))) = (f.preview, preview::kind_of(&f.path)) {
                 let mut p = preview::Preview::new(k, &f.path);
                 p.only = only;
+                p.set_place(f.preview_at, f.preview_zoom);
                 self.previews.insert(id, p);
             }
             ids.push(Some(id));

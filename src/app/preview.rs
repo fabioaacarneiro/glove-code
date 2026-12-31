@@ -424,6 +424,22 @@ impl Preview {
         self.zoomed = Some(std::time::Instant::now());
     }
 
+    /// Where the reading is, for the session: the place of the text at the top of the view
+    /// (with its distance from the top) and the zoom.
+    pub fn place(&self) -> (Option<(usize, f32)>, f32) {
+        (self.anchor.or_else(|| self.anchor_at(self.scroll)), self.zoom)
+    }
+
+    /// Back to the place of the session (it applies on the next layout, at any width).
+    pub fn set_place(&mut self, at: Option<(usize, f32)>, zoom: f32) {
+        if self.kind == Kind::Markdown && zoom > 0.0 {
+            self.zoom = (zoom * 100.0).round().clamp(50.0, 300.0) / 100.0;
+        }
+        if at.is_some() {
+            self.anchor = at;
+        }
+    }
+
     /// The place of the text at a height of the document (from the top of the view).
     fn anchor_at(&self, y: f32) -> Option<(usize, f32)> {
         self.anchor_at_xy(f32::INFINITY, y)

@@ -97,3 +97,8 @@ https://github.com/fabioaacarneiro/mide`). "mide:" abaixo é o caminho dentro de
       arquivos de XML". Com o glove-ui 0.2.227, o Design mostra as telas com `<style>` (o CSS das telas) e
       completa `<style>` e `class`. (Conferido com a Calculadora portada: as três telas no Dividido e o F5
       com o classic.gform na frente abriu `cargo run` na pasta do projeto.)
+- [x] (1.5.17) A rolagem não voltava no arquivo da frente quando o cursor tinha ficado lá em cima (rolar
+      não move o cursor): pôr o cursor de volta mandava a vista mostrá-lo. Agora a rolagem fica como
+      estava. A prévia do Markdown (ao lado ou sozinha) guarda o seu lugar, o trecho do texto no alto,
+      e o zoom: volta ao mesmo ponto em qualquer largura da janela. (Conferido com um guia de 5157
+      linhas: o texto voltou na linha 380 com o cursor na 1; a prévia sozinha, na mesma etapa.)

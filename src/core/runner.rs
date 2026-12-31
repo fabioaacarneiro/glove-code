@@ -350,7 +350,7 @@ mod tests {
 
     #[test]
     fn a_file_that_does_not_run_runs_its_project() {
-        let d = std::env::temp_dir().join(format!("gcode-runner-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("gcode-runner-proj-{}", std::process::id()));
         std::fs::create_dir_all(d.join("screens")).unwrap();
         std::fs::write(d.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
         let g = d.join("screens/main.gform");
