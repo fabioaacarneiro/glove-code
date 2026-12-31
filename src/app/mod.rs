@@ -701,10 +701,13 @@ impl CodeApp {
                 if sess.roots.len() > 1 {
                     app.tree.set_roots(&app.roots.clone(), &sess.expanded);
                 }
-                for f in &sess.files {
-                    app.open_file(f, None);
+                // The state of the project put the tabs back; else (an older session) its files.
+                if !app.tabs.iter().any(|t| t.path.is_some()) {
+                    for f in &sess.files {
+                        app.open_file(f, None);
+                    }
+                    app.active = sess.current.min(app.tabs.len().saturating_sub(1));
                 }
-                app.active = sess.current.min(app.tabs.len().saturating_sub(1));
             }
         }
         app.handle_request(&req, None);
@@ -720,12 +723,21 @@ impl CodeApp {
 
     fn set_root(&mut self, root: PathBuf, expanded: &[PathBuf]) {
         let root = std::fs::canonicalize(&root).unwrap_or(root);
+        // A window without a file open: the project opens as it was left.
+        let kept = if self.s.restore_session && !self.tabs.iter().any(|t| t.path.is_some()) { crate::core::session::ProjectState::load(&root) } else { None };
+        let expanded = match &kept {
+            Some(st) if expanded.is_empty() => st.expanded.as_slice(),
+            _ => expanded,
+        };
         self.tree.set_root(Some(&root), expanded);
         crate::core::session::remember_project(&root);
         self.roots = vec![root.clone()];
         self.root = Some(root);
         self.session_dirty = true;
         self.update_watch();
+        if let Some(st) = kept {
+            self.restore_project(&st);
+        }
     }
 
     /// One more project in the window (as in the Eclipse).
@@ -1258,6 +1270,63 @@ impl CodeApp {
         let current = self.tabs.get(self.active).and_then(|t| t.path.as_ref()).and_then(|p| files.iter().position(|f| f == p)).unwrap_or(0);
         let s = Session { root: self.roots.first().cloned(), files, current, expanded: self.tree.expanded(), roots: if self.roots.len() > 1 { self.roots.clone() } else { Vec::new() } };
         let _ = s.save();
+        if let Some((root, st)) = self.project_state() {
+            let _ = st.save(&root);
+        }
+    }
+
+    /// How the project is now, to open the same way: the tabs with their cursor, scroll and
+    /// preview, the groups of the split and the one with the keyboard.
+    fn project_state(&self) -> Option<(PathBuf, crate::core::session::ProjectState)> {
+        use crate::core::session::{OpenFile, ProjectState};
+        let root = self.roots.first()?.clone();
+        let kept: Vec<&Tab> = self.tabs.iter().filter(|t| t.path.is_some() && t.virt.as_deref().is_none_or(|v| v == PICTURE)).collect();
+        let files = kept
+            .iter()
+            .map(|t| OpenFile { path: t.path.clone().unwrap_or_default(), cursor: t.doc.primary_sel().head, scroll: t.view.scroll_y, preview: self.previews.get(&t.id).filter(|p| matches!(p.kind, preview::Kind::Markdown | preview::Kind::Svg)).map(|p| p.only) })
+            .collect();
+        let place = |id: u64| kept.iter().position(|t| t.id == id);
+        let (layout, focus) = self.groups.to_layout(&place);
+        let current = self.tabs.get(self.active).and_then(|t| place(t.id)).unwrap_or(0);
+        Some((root, ProjectState { files, current, layout, focus, expanded: self.tree.expanded() }))
+    }
+
+    /// Opens the project as it was left (the window had no file open). False: nothing kept.
+    fn restore_project(&mut self, st: &crate::core::session::ProjectState) -> bool {
+        let mut ids: Vec<Option<u64>> = Vec::new();
+        for f in &st.files {
+            if !f.path.is_file() || !self.open_file(&f.path, None) {
+                ids.push(None);
+                continue;
+            }
+            let i = self.active;
+            let t = &mut self.tabs[i];
+            let c = f.cursor.min(t.doc.len());
+            t.doc.set_sels(vec![Sel::new(c, c)]);
+            t.view.scroll_y = f.scroll.max(0.0);
+            let id = t.id;
+            if let (Some(only), Some(k @ (preview::Kind::Markdown | preview::Kind::Svg))) = (f.preview, preview::kind_of(&f.path)) {
+                let mut p = preview::Preview::new(k, &f.path);
+                p.only = only;
+                self.previews.insert(id, p);
+            }
+            ids.push(Some(id));
+        }
+        if ids.iter().all(Option::is_none) {
+            return false;
+        }
+        if let Some(l) = &st.layout {
+            self.groups = groups::Groups::from_layout(l, &|i| ids.get(i).copied().flatten(), st.focus);
+            self.order_tabs();
+        }
+        // The tab of the group with the keyboard (else the one shown).
+        let want = self.groups.get(self.groups.focus).and_then(|g| g.active).filter(|_| st.layout.is_some()).or_else(|| ids.get(st.current).copied().flatten());
+        if let Some(i) = want.and_then(|a| self.tabs.iter().position(|t| t.id == a)) {
+            self.active = i;
+            self.tabs[i].view.take_focus = true;
+        }
+        self.redraw_main = true;
+        true
     }
 
     // ------------------------------------------------------------------

@@ -77,3 +77,15 @@ https://github.com/fabioaacarneiro/mide`). "mide:" abaixo é o caminho dentro de
 - [x] Só o lugar ativo recebe o que é digitado (conferido com o split, o terminal e o Claude abertos:
       cada texto caiu só onde estava o foco). Ctrl+Alt+I com o terminal em foco agora leva o teclado
       para a caixa do Claude (antes abria o painel e o teclado ficava no terminal).
+
+## Auditoria de 2026-12-31 (Glove Code 1.5.13): o projeto abre como foi deixado
+
+- [x] Cada projeto guarda como ficou ao fechar (`~/.local/state/glove/code-projects/<nome>-<hash>.json`):
+      as abas, o cursor e a rolagem de cada arquivo, a prévia do Markdown ou do SVG (ao lado ou sozinha),
+      os grupos do split com a proporção de cada um e as abas de cada grupo, o grupo com o teclado e as
+      pastas abertas na árvore. Antes só havia uma sessão para tudo, usada só com o `gcode` sem argumentos,
+      e sem o split, a prévia, o cursor nem a rolagem.
+- [x] Volta ao abrir o projeto numa janela sem arquivos abertos, de qualquer jeito: `gcode` sozinho,
+      `gcode pasta`, os recentes, Abrir Pasta. Um arquivo que sumiu fica de fora (e o seu grupo, se ficou
+      vazio). Desligado com a preferência de reabrir a sessão. (Conferido: split com a prévia do HELP.md
+      e o pom.xml rolado, fechado e aberto com `gcode minha-api`: voltou igual.)

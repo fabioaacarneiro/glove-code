@@ -6,6 +6,7 @@
 //! is in one group); a group keeps only their ids, in the order of its strip.
 
 use super::tabbar::TabBar;
+use crate::core::session::Layout;
 use glove_ui::Rect;
 
 /// Where a dragged tab opens a new group, beside the one under the mouse.
@@ -152,6 +153,78 @@ impl Groups {
                 self.leaves(a, out);
                 self.leaves(b, out);
             }
+        }
+    }
+
+    /// The tree of the groups for the session: each tab by its place in the list of files
+    /// (`place`; a tab without one stays out, a group left empty too), and the place of the
+    /// group with the keyboard among those kept.
+    pub fn to_layout(&self, place: &dyn Fn(u64) -> Option<usize>) -> (Option<Layout>, usize) {
+        let (mut focus, mut count) = (0, 0);
+        let l = self.layout_of(&self.root, place, &mut focus, &mut count);
+        (l, focus)
+    }
+
+    fn layout_of(&self, n: &Node, place: &dyn Fn(u64) -> Option<usize>, focus: &mut usize, count: &mut usize) -> Option<Layout> {
+        match n {
+            Node::Leaf(id) => {
+                let g = self.get(*id)?;
+                let files: Vec<usize> = g.tabs.iter().filter_map(|t| place(*t)).collect();
+                if files.is_empty() {
+                    return None;
+                }
+                let active = g.active.and_then(place).and_then(|a| files.iter().position(|f| *f == a)).unwrap_or(0);
+                if *id == self.focus {
+                    *focus = *count;
+                }
+                *count += 1;
+                Some(Layout::Group { files, active })
+            }
+            Node::Split { row, ratio, a, b } => match (self.layout_of(a, place, focus, count), self.layout_of(b, place, focus, count)) {
+                (Some(x), Some(y)) => Some(Layout::Split { row: *row, ratio: *ratio, a: Box::new(x), b: Box::new(y) }),
+                (x, y) => x.or(y),
+            },
+        }
+    }
+
+    /// The groups of a session: `tab` gives the tab opened for each file (None: it is gone,
+    /// and a group left without files goes too).
+    pub fn from_layout(l: &Layout, tab: &dyn Fn(usize) -> Option<u64>, focus: usize) -> Groups {
+        let mut g = Groups { list: Vec::new(), root: Node::Leaf(0), focus: u32::MAX, next: 0, last: None };
+        let mut leaves = 0;
+        match g.build(l, tab, focus, &mut leaves) {
+            Some(root) => g.root = root,
+            None => return Groups::default(),
+        }
+        if g.get(g.focus).is_none() {
+            g.focus = g.list[0].id;
+        }
+        g
+    }
+
+    fn build(&mut self, l: &Layout, tab: &dyn Fn(usize) -> Option<u64>, focus: usize, leaves: &mut usize) -> Option<Node> {
+        match l {
+            Layout::Group { files, active } => {
+                let ids: Vec<u64> = files.iter().filter_map(|i| tab(*i)).collect();
+                if ids.is_empty() {
+                    return None;
+                }
+                let id = self.next;
+                self.next += 1;
+                let mut g = Group::new(id);
+                g.active = files.get(*active).and_then(|i| tab(*i)).or(ids.first().copied());
+                g.tabs = ids;
+                if *leaves == focus {
+                    self.focus = id;
+                }
+                *leaves += 1;
+                self.list.push(g);
+                Some(Node::Leaf(id))
+            }
+            Layout::Split { row, ratio, a, b } => match (self.build(a, tab, focus, leaves), self.build(b, tab, focus, leaves)) {
+                (Some(x), Some(y)) => Some(Node::Split { row: *row, ratio: ratio.clamp(0.1, 0.9), a: Box::new(x), b: Box::new(y) }),
+                (x, y) => x.or(y),
+            },
         }
     }
 
@@ -313,6 +386,27 @@ fn lay(n: &Node, r: Rect, path: &mut Vec<bool>, rects: &mut Vec<(u32, Rect)>, di
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_layout_goes_to_the_session_and_back() {
+        let mut g = Groups::default();
+        g.sync(&[10, 11, 12], Some(10));
+        g.split(0, Side::Right, 12);
+        g.sync(&[10, 11, 12], Some(12));
+        // Tab 11 has no file (untitled): it stays out.
+        let place = |t: u64| match t { 10 => Some(0), 12 => Some(1), _ => None };
+        let (l, focus) = g.to_layout(&place);
+        let l = l.unwrap();
+        assert_eq!(focus, 1);
+        let back = Groups::from_layout(&l, &|i| [Some(20), Some(21)][i], focus);
+        assert_eq!(back.list.len(), 2);
+        assert_eq!(back.get(back.focus).unwrap().tabs, vec![21]);
+        // A file gone: its group goes with it, one group is left.
+        let one = Groups::from_layout(&l, &|i| [Some(20), None][i], 1);
+        assert_eq!(one.list.len(), 1);
+        assert_eq!(one.list[0].tabs, vec![20]);
+        assert_eq!(one.focus, one.list[0].id);
+    }
 
     #[test]
     fn split_move_and_close() {
