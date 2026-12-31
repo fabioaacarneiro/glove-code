@@ -102,3 +102,6 @@ https://github.com/fabioaacarneiro/mide`). "mide:" abaixo é o caminho dentro de
       estava. A prévia do Markdown (ao lado ou sozinha) guarda o seu lugar, o trecho do texto no alto,
       e o zoom: volta ao mesmo ponto em qualquer largura da janela. (Conferido com um guia de 5157
       linhas: o texto voltou na linha 380 com o cursor na 1; a prévia sozinha, na mesma etapa.)
+- [x] (1.5.18) O estilo das telas fica em arquivo próprio (`<style src="../styles/x.css"/>`, glove-ui 0.2.228):
+      o Design lê o `.css` da pasta da tela e desenha de novo quando ele muda. (Conferido: mudar a cor das
+      operações em styles/modern-dark.css da Calculadora mudou o Design aberto.)

@@ -2295,6 +2295,8 @@ impl CodeApp {
         ui.c.fill_rect(r.x, r.y, 1.0, r.h, &solid(ch.border));
         let r = if full { r } else { Rect::new(r.x + 1.0, r.y, r.w - 1.0, r.h) };
         let Some(f) = self.forms.get_mut(&id) else { return };
+        // Its `<style src>` are read from the folder of the screen.
+        f.studio.set_dir(self.tabs[ti].path.as_deref().and_then(std::path::Path::parent));
         let version = self.tabs[ti].doc.version;
         if f.pending.is_none() && f.synced != Some(version) {
             f.text = self.tabs[ti].doc.text();
