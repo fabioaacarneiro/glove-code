@@ -89,3 +89,5 @@ https://github.com/fabioaacarneiro/mide`). "mide:" abaixo é o caminho dentro de
       `gcode pasta`, os recentes, Abrir Pasta. Um arquivo que sumiu fica de fora (e o seu grupo, se ficou
       vazio). Desligado com a preferência de reabrir a sessão. (Conferido: split com a prévia do HELP.md
       e o pom.xml rolado, fechado e aberto com `gcode minha-api`: voltou igual.)
+- [x] (1.5.14) O × de fechar a aba no tema escuro saía preto: o modo escuro trocava o traço claro por
+      grafite. Agora é desenhado na cor do tema (claro), como o cursor.

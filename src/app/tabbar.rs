@@ -103,6 +103,9 @@ impl TabBar {
             ui.fonts.draw(ui.c, &label, tab.x + 14.0, tab.y + tab.h / 2.0 + 4.5, PX, on, if on { ch.text } else { ch.dim });
             // The × (or the dot of modified).
             let (cx, cy) = (close.x + 8.0, close.y + 8.0);
+            // The colors of the theme as they are: the dark mode's remap turned the light ×
+            // (and the dot) of a dark theme into graphite, barely seen.
+            let remap = std::mem::replace(&mut ui.c.dark_remap, false);
             if ch_hit.hover {
                 ui.c.fill(rrect(close.x, close.y, 16.0, 16.0, 4.0), &solid(with_alpha(ch.text, 0.12)));
             }
@@ -117,6 +120,7 @@ impl TabBar {
                     ui.c.stroke(pb.finish(), &ink, 1.3);
                 }
             }
+            ui.c.dark_remap = remap;
             if hit.pressed && !ch_hit.hover && out.is_none() {
                 out = Some(TabAct::Press(i));
             }
