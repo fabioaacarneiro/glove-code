@@ -79,7 +79,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tree::Tree;
 
 /// The commands the window keeps while the terminal has the keyboard.
-const TERM_COMMANDS: &[&str] = &["agent.toggle", "agent.stop", "palette", "quick_open", "view.terminal", "terminal.new", "view.sidebar", "view.explorer", "search.project", "tab.next", "tab.prev", "file.save_all", "app.quit", "settings", "go.line"];
+const TERM_COMMANDS: &[&str] = &["java.run", "java.test", "agent.toggle", "agent.stop", "palette", "quick_open", "view.terminal", "terminal.new", "view.sidebar", "view.explorer", "search.project", "tab.next", "tab.prev", "file.save_all", "app.quit", "settings", "go.line"];
 
 /// Files bigger than this do not open (the editor would hold several copies).
 const MAX_FILE: u64 = 256 * 1024 * 1024;

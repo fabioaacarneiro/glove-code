@@ -1274,7 +1274,15 @@ impl CodeApp {
                             let mp = list("modulepaths");
                             // A class of the tests kept the classes of the tests: it runs with those of jdtls.
                             let test_class = cp.iter().any(|e| is_test_output(e));
-                            if cp.is_empty() {
+                            let by_tool = (cp.is_empty()).then(|| java::build_of(&root.join("x"))).flatten().filter(|(b, _)| *b != java::Build::Eclipse);
+                            if let Some((build, broot)) = by_tool {
+                                // Not imported yet by the server: Maven or Gradle runs it (with
+                                // its run configuration), as when there is no server.
+                                let file = java::find_class_file(&broot, &class).unwrap_or_default();
+                                let text = std::fs::read_to_string(&file).unwrap_or_default();
+                                let cmd = self.tool_run_command(&class, &file, build, &broot, &text);
+                                self.ide.run_queue = Some((broot, cmd));
+                            } else if cp.is_empty() {
                                 self.say(tr!("O servidor do Java ainda não sabe o classpath do projeto: espere ele terminar de abrir.").to_string());
                             } else if root.join("pom.xml").is_file() && !test_class {
                                 // Maven says the runtime dependencies (off the window: Maven starts).
@@ -3571,18 +3579,7 @@ impl CodeApp {
             return;
         };
         self.save_all_quiet();
-        let t = java::tool(build, &broot);
-        let cmd = if test {
-            java::test_command(build, &broot, None)
-        } else {
-            let spring = std::fs::read_to_string(broot.join("pom.xml")).or_else(|_| std::fs::read_to_string(broot.join("build.gradle"))).or_else(|_| std::fs::read_to_string(broot.join("build.gradle.kts"))).is_ok_and(|t| t.contains("spring-boot"));
-            match build {
-                java::Build::Maven if spring => Some(format!("{t} spring-boot:run")),
-                java::Build::Gradle if spring => Some(format!("{t} bootRun")),
-                java::Build::Gradle => Some(format!("{t} run")),
-                _ => None,
-            }
-        };
+        let cmd = project_command(build, &broot, test);
         match cmd {
             Some(c) => self.ide.run_queue = Some((broot, c)),
             None if !test => self.java_run(false),
@@ -3616,10 +3613,16 @@ impl CodeApp {
 
     pub(super) fn java_run(&mut self, test: bool) {
         let i = self.active;
-        let Some(path) = self.tabs.get(i).and_then(|t| t.path.clone()) else {
+        // No file in front (or a view with no file): the project of the window.
+        let tab_path = self.tabs.get(i).filter(|t| t.virt.is_none()).and_then(|t| t.path.clone());
+        let Some(path) = tab_path.clone().or_else(|| self.root.as_ref().map(|r| r.join("x"))) else {
             self.say(tr!("Abra um arquivo do projeto para executar.").to_string());
             return;
         };
+        if tab_path.is_none() {
+            self.java_run_project(&path, test);
+            return;
+        }
         if self.tabs[i].doc.modified() && !self.save(i) {
             return;
         }
@@ -3655,6 +3658,32 @@ impl CodeApp {
             }
         };
         self.java_launch(i, class, file, build, root, &text);
+    }
+
+    /// F5 with no file in front: the class with main of the project of the window (the tests
+    /// of the project, for Testar).
+    fn java_run_project(&mut self, base: &Path, test: bool) {
+        self.save_all_quiet();
+        let Some((build, root)) = java::build_of(base).or_else(|| self.root.clone().filter(|r| r.join("src").is_dir()).map(|r| (java::Build::Eclipse, r))) else {
+            self.say(tr!("Abra um arquivo do projeto para executar.").to_string());
+            return;
+        };
+        if test {
+            match java::test_command(build, &root, None) {
+                Some(cmd) => self.ide.run_queue = Some((root, cmd)),
+                None => self.say(tr!("Os testes rodam pelo Maven ou pelo Gradle: este projeto não usa nenhum dos dois.").to_string()),
+            }
+            return;
+        }
+        let src = if build == java::Build::Eclipse { root.join("src") } else { root.join("src/main/java") };
+        let Some(file) = java::find_main(&src) else {
+            self.say(tr!("Nenhuma classe com main neste projeto.").to_string());
+            return;
+        };
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        let class = java::class_of(&text, &file);
+        let server = self.java_server();
+        self.java_launch_with(server, 0, class, file, build, root, &text);
     }
 
     /// Runs `class` (whose source is `file`) of the project of the tab `i`.
@@ -3799,12 +3828,19 @@ impl CodeApp {
             self.say(tr!("Executando {}…", class_short(&self.ide.run_info, s, id)).to_string());
             return;
         }
-        let tool = java::tool(build, &root);
-        let spring = text.contains("@SpringBootApplication") || std::fs::read_to_string(&file).is_ok_and(|t| t.contains("@SpringBootApplication"));
-        let confs = crate::core::runconf::RunConfigs::load(&root);
-        let rc = confs.for_class(&class).cloned().unwrap_or_default();
+        let cmd = self.tool_run_command(&class, &file, build, &root, text);
+        self.ide.run_queue = Some((root, cmd));
+    }
+
+    /// The command that runs `class` by the build tool (no language server): Maven, Gradle or
+    /// javac, with its run configuration.
+    fn tool_run_command(&self, class: &str, file: &Path, build: java::Build, root: &Path, text: &str) -> String {
+        let tool = java::tool(build, root);
+        let spring = text.contains("@SpringBootApplication") || std::fs::read_to_string(file).is_ok_and(|t| t.contains("@SpringBootApplication"));
+        let confs = crate::core::runconf::RunConfigs::load(root);
+        let rc = confs.for_class(class).cloned().unwrap_or_default();
         let (env, opts) = (rc.env_prefix(), rc.build_options(build == java::Build::Gradle));
-        let cmd = match build {
+        match build {
             java::Build::Maven if spring => format!("{env}{tool} spring-boot:run{opts}"),
             java::Build::Maven => format!("{env}{tool} -q compile exec:java -Dexec.mainClass={class}{opts}"),
             java::Build::Gradle if spring => format!("{}{tool} bootRun{opts}", rc.gradle_env()),
@@ -3814,8 +3850,7 @@ impl CodeApp {
                 let args: String = rc.arg_words().iter().map(|v| format!(" {}", java::sh_quote(v))).collect();
                 format!("mkdir -p bin && javac -d bin -cp 'lib/*' $(find src -name '*.java') && {env}{}{vm} -cp 'bin:lib/*' {class}{args}", rc.java().unwrap_or_else(java_program))
             }
-        };
-        self.ide.run_queue = Some((root, cmd));
+        }
     }
 }
 
@@ -4175,5 +4210,21 @@ impl CodeApp {
             let id = srv.client.raw_request(method, params);
             self.ide.pending.insert((server, id), (Pending::GenEdit, tab));
         }
+    }
+}
+
+/// The command that runs (or tests) a Java project by its build tool: the Spring Boot
+/// application, or the `run` of the Gradle. None: the class with main runs by the classpath.
+fn project_command(build: java::Build, root: &Path, test: bool) -> Option<String> {
+    let t = java::tool(build, root);
+    if test {
+        return java::test_command(build, root, None);
+    }
+    let spring = ["pom.xml", "build.gradle", "build.gradle.kts"].iter().any(|f| std::fs::read_to_string(root.join(f)).is_ok_and(|t| t.contains("spring-boot")));
+    match build {
+        java::Build::Maven if spring => Some(format!("{t} spring-boot:run")),
+        java::Build::Gradle if spring => Some(format!("{t} bootRun")),
+        java::Build::Gradle => Some(format!("{t} run")),
+        _ => None,
     }
 }

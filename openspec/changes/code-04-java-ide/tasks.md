@@ -245,3 +245,16 @@ Pedidos do usuário no uso real (projeto Spring `ordemservico`, tema escuro), co
       por uma linha dos campos (todos marcados). Com ela marcada saem os dois, o vazio primeiro e a
       sobrecarga com os campos abaixo (o segundo pedido ao jdtls vai depois de o primeiro estar escrito
       e formatado); com nenhum campo marcado, só o vazio.
+
+## Auditoria de 2026-12-31 (Glove Code 1.5.15): F5 roda o projeto
+
+- [x] F5 com o terminal ou a caixa do Claude em foco ia para o shell (só alguns atalhos passavam por
+      cima do terminal) e, como rodar deixa o terminal à vista e o clique nele lhe dá o teclado, o
+      segundo F5 não fazia nada. Executar e Testar entram na lista dos que passam.
+- [x] F5 sem nenhum arquivo aberto (ou com uma aba sem arquivo) roda a classe com main do projeto da
+      janela, em vez de pedir para abrir um arquivo. Com um arquivo qualquer do projeto (pom.xml,
+      application.yaml, HELP.md, uma classe sem main), a classe com main do projeto, como antes.
+- [x] Com o servidor do Java pronto mas o projeto ainda não importado (classpath vazio), o F5 roda pelo
+      Maven ou pelo Gradle com a configuração de execução, em vez de pedir para esperar.
+      (Conferido: sem arquivo aberto e o teclado no terminal, F5 subiu o MinhaApiApplication com o perfil
+      dev da configuração; F5 de novo parou e rodou outra vez.)

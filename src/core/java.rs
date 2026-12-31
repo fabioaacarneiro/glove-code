@@ -417,6 +417,13 @@ pub fn class_of(text: &str, file: &Path) -> String {
     }
 }
 
+/// The source of a class of the project (`com.x.App`), in the folders of Maven, Gradle or the
+/// Eclipse.
+pub fn find_class_file(root: &Path, class: &str) -> Option<PathBuf> {
+    let rel = format!("{}.java", class.replace('.', "/"));
+    ["src/main/java", "src/test/java", "src"].iter().map(|d| root.join(d).join(&rel)).find(|p| p.is_file())
+}
+
 /// The first source with a `main` under a folder (the class of a Spring application).
 pub fn find_main(dir: &Path) -> Option<PathBuf> {
     let mut stack = vec![dir.to_path_buf()];
