@@ -229,6 +229,8 @@ pub(super) struct Ide {
     pub(super) deps_loaded: HashMap<PathBuf, u64>,
     /// Where the button "Reload the dependencies" was drawn (the editor leaves the click).
     pub(super) deps_button: Option<Rect>,
+    /// The requests of the Generate window still to send (server, tab, method, params).
+    pub(super) gen_queue: std::collections::VecDeque<(usize, u64, &'static str, serde_json::Value)>,
     /// The servers waiting to install, after the one installing.
     install_queue: Vec<&'static servers::Spec>,
     /// The servers installed by themselves in this session (tried once).
@@ -951,6 +953,7 @@ impl CodeApp {
         }
         self.prettier_poll();
         self.deps_poll();
+        self.gen_poll();
         // The installer.
         let finished = self.ide.installing.as_ref().and_then(|ins| ins.done.try_recv().ok().map(|r| (ins.spec, r)));
         if let Some((spec, r)) = finished {
@@ -4153,6 +4156,20 @@ impl CodeApp {
 
 impl CodeApp {
     /// The Generate window chose: the server writes the code.
+    /// The next request of the Generate window, when the code of the one before was written
+    /// and formatted (its places count the lines it added).
+    pub(super) fn gen_poll(&mut self) {
+        let Some(&(_, tab, _, _)) = self.ide.gen_queue.front() else { return };
+        if self.ide.pending.values().any(|(p, t)| *t == tab && matches!(p, Pending::GenEdit | Pending::Format)) {
+            return;
+        }
+        let (s, tab, m, p) = self.ide.gen_queue.pop_front().expect("queued");
+        if let Some(i) = self.tab_index(tab) {
+            self.sync_tab(i);
+        }
+        self.generate_chosen(s, tab, m, p);
+    }
+
     pub(super) fn generate_chosen(&mut self, server: usize, tab: u64, method: &str, params: serde_json::Value) {
         if let Some(srv) = self.server_mut(server) {
             let id = srv.client.raw_request(method, params);

@@ -1500,6 +1500,8 @@ impl CodeApp {
             "agent.toggle" => {
                 self.agent.open = !self.agent.open || !self.agent.has_focus;
                 if self.agent.open {
+                    // The keyboard goes to the box (out of the terminal, if it had it).
+                    self.term_focus = false;
                     self.agent.focus_input = true;
                     self.agent_start();
                 } else if let Some(t) = self.tabs.get_mut(self.active) {
@@ -3245,6 +3247,8 @@ impl CodeApp {
         let lenses = self.lens_lines(self.tabs[i].id);
         let t = &mut self.tabs[i];
         t.view.inactive = inactive;
+        // The cursor shows in every group (dimmer and still without the keyboard).
+        t.view.idle_caret = true;
         if let Some(l) = t.center.take() {
             t.view.center_line(l, (look.px * look.line_height).round(), r.h);
         }
@@ -3293,8 +3297,15 @@ impl CodeApp {
             let Some(i) = active.and_then(|a| self.tabs.iter().position(|t| t.id == a)) else { continue };
             self.active = i;
             let old = Self::clip(ui, r);
-            let body = Rect::new(r.x, r.y + TAB_STRIP_H, r.w, (r.h - TAB_STRIP_H).max(0.0));
-            ui.c.fill_rect(body.x, body.y, body.w, body.h, &solid(ch.editor_bg));
+            // The path on top as in the focused one: the text does not go up and down when
+            // the keyboard goes from a group to another.
+            let crumbs_h = if self.s.breadcrumbs { 24.0 } else { 0.0 };
+            let full = Rect::new(r.x, r.y + TAB_STRIP_H, r.w, (r.h - TAB_STRIP_H).max(0.0));
+            ui.c.fill_rect(full.x, full.y, full.w, full.h, &solid(ch.editor_bg));
+            if crumbs_h > 0.0 {
+                self.breadcrumbs(ui, Rect::new(full.x, full.y, full.w, crumbs_h), ch);
+            }
+            let body = Rect::new(full.x, full.y + crumbs_h, full.w, (full.h - crumbs_h).max(0.0));
             let id = self.tabs[i].id;
             let pic = self.tabs[i].virt.as_deref() == Some(PICTURE);
             let only = self.previews.get(&id).map(|p| p.only || pic);
@@ -3791,11 +3802,13 @@ impl CodeApp {
                     self.genwin = None;
                     ui.close = true;
                 }
-                generate::Done::Generate(method, params) => {
+                generate::Done::Generate(reqs) => {
                     let (s, tab) = (w.server, w.tab);
                     self.genwin = None;
                     ui.close = true;
-                    self.generate_chosen(s, tab, method, params);
+                    // One at a time: the next asks after the code of the one before is in.
+                    self.ide.gen_queue = reqs.into_iter().map(|(m, p)| (s, tab, m, p)).collect();
+                    self.gen_poll();
                     ui.redraw_all_windows();
                 }
             }
@@ -4284,6 +4297,25 @@ impl CodeApp {
             let old = Self::clip(ui, pr);
             scoped(ui, "gcode-agent", |ui| self.agent_panel(ui, Rect::new(w - agent_w, 0.0, agent_full, h - STATUS_H), ch, dark));
             ui.c.set_clip(old);
+        }
+
+        // Who takes the keyboard, when more than one place could: a thin line of the color of
+        // the active tab around the group of the editor, the terminal or the Claude panel.
+        if !zen && (self.groups.list.len() > 1 || term_h > 0.0 || agent_w > 0.0) {
+            let term_now = self.term_focus && self.term_open && term_h > 0.0;
+            let agent_now = agent_w > 0.0 && self.agent.open && self.agent.has_focus;
+            let b = if term_now {
+                Rect::new(main.x, main.y + main.h - term_h, main.w, term_h)
+            } else if agent_now {
+                Rect::new(w - agent_w, 0.0, agent_w, h - STATUS_H)
+            } else {
+                fr
+            };
+            let a = solid(ch.accent);
+            ui.c.fill_rect(b.x, b.y, b.w, 1.0, &a);
+            ui.c.fill_rect(b.x, b.y + b.h - 1.0, b.w, 1.0, &a);
+            ui.c.fill_rect(b.x, b.y, 1.0, b.h, &a);
+            ui.c.fill_rect(b.x + b.w - 1.0, b.y, 1.0, b.h, &a);
         }
 
         // ---- Find bar ----

@@ -1744,3 +1744,6 @@ msgstr "Java: Reload Dependencies (Maven or Gradle)"
 
 msgid "Não achei o pom.xml nem o build.gradle deste projeto."
 msgstr "No pom.xml or build.gradle found for this project."
+
+msgid "Criar também um construtor vazio"
+msgstr "Also create an empty constructor"

@@ -232,3 +232,16 @@ Pedidos do usuário no uso real (projeto Spring `ordemservico`, tema escuro), co
       → `Entity`, `@Col` → `Column`), `cargo test --release --test completion_battery -- --ignored`.
       `Ett` só acha `Entity` com as letras em ordem quando a lista já veio (o jdtls não acha por
       letras soltas: com `Ett` digitado de uma vez ele não devolve `Entity`; pela lista de `E`, sim).
+
+## Auditoria de 2026-12-31 (Glove Code 1.5.12): a janela Gerar pelo teclado
+
+- [x] Gerar Getters e Setters, Construtor, toString, hashCode/equals, Sobrescrever e Delegados sem o
+      mouse: Tab e a seta para baixo vão à opção seguinte, Shift+Tab e a seta para cima à anterior,
+      Home e End às pontas; Espaço marca ou desmarca; Enter gera e fecha; Esc cancela. A opção do
+      teclado fica com um fundo e uma linha da cor de destaque, e a lista rola até ela. O teclado
+      começa no primeiro campo. (Conferido com o jdtls: construtor vazio e com os campos sem tocar no
+      mouse; getters e setters desmarcando um campo com Espaço.)
+- [x] Construtor: "[ ] Criar também um construtor vazio" no alto, sempre desmarcado ao abrir, separado
+      por uma linha dos campos (todos marcados). Com ela marcada saem os dois, o vazio primeiro e a
+      sobrecarga com os campos abaixo (o segundo pedido ao jdtls vai depois de o primeiro estar escrito
+      e formatado); com nenhum campo marcado, só o vazio.

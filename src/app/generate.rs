@@ -96,13 +96,21 @@ pub struct GenWin {
     /// hashCode/equals or toString exist already (they are replaced).
     exists: bool,
     scroll: f32,
+    /// The row the keyboard is on (Tab, Shift+Tab and the arrows move it; Space marks it):
+    /// the empty constructor first (constructors), then "All", then the items.
+    cursor: usize,
+    /// The list scrolls to the keyboard's row on the next frame.
+    follow: bool,
+    /// Constructors: also one with no parameters (off at first: the overload is a choice).
+    empty: bool,
 }
 
 /// What the window asks: the request that writes the code (method, params).
 pub enum Done {
     None,
     Cancel,
-    Generate(&'static str, Value),
+    /// The requests, in order (the empty constructor and the one with the fields).
+    Generate(Vec<(&'static str, Value)>),
 }
 
 fn params_text(p: &Value) -> String {
@@ -112,7 +120,7 @@ fn params_text(p: &Value) -> String {
 impl GenWin {
     /// From the answer of the check request. None when there is nothing to choose.
     pub fn new(kind: Kind, server: usize, tab: u64, params: Value, answer: &Value) -> Result<Self, String> {
-        let mut w = GenWin { kind, server, tab, params, items: Vec::new(), supers: Vec::new(), sup: 0, exists: false, scroll: 0.0 };
+        let mut w = GenWin { kind, server, tab, params, items: Vec::new(), supers: Vec::new(), sup: 0, exists: false, scroll: 0.0, cursor: 0, follow: false, empty: false };
         // A field, or a method without parameters (toString can show `getX()`).
         let var = |v: &Value, on: bool| {
             let name = v["name"].as_str().unwrap_or("");
@@ -178,7 +186,70 @@ impl GenWin {
                 }
             }
         }
+        // The keyboard starts on the first item.
+        w.cursor = w.lead();
         Ok(w)
+    }
+
+    /// The rows before the items: the empty constructor (constructors) and "All".
+    fn lead(&self) -> usize {
+        if self.kind == Kind::Constructors { 2 } else { 1 }
+    }
+
+    /// The requests that write the code: for constructors, the empty one if asked and then
+    /// the one with the fields (sent after the first is written: it goes below it).
+    fn requests(&self) -> Vec<(&'static str, Value)> {
+        let m = self.kind.generate_method();
+        let mut v = Vec::new();
+        if self.kind == Kind::Constructors && self.empty {
+            let mut r = self.request();
+            r["fields"] = json!([]);
+            v.push((m, r));
+        }
+        let with_fields = self.kind != Kind::Constructors || self.items.iter().any(|i| i.on) || !self.empty;
+        if with_fields {
+            v.push((m, self.request()));
+        }
+        v
+    }
+
+    /// Space on the row of the keyboard (or a click on it).
+    fn toggle(&mut self, row: usize) {
+        let lead = self.lead();
+        if self.kind == Kind::Constructors && row == 0 {
+            self.empty = !self.empty;
+        } else if row == lead - 1 {
+            let to = self.items.iter().any(|i| !i.on);
+            for it in &mut self.items {
+                it.on = to;
+            }
+        } else if let Some(it) = self.items.get_mut(row - lead) {
+            it.on = !it.on;
+        }
+    }
+
+    /// The keys of the list: Tab and Down to the next row, Shift+Tab and Up to the one
+    /// before, Home and End, Space marks or unmarks.
+    fn keys(&mut self, ui: &mut Ui) {
+        let n = self.lead() + self.items.len();
+        let mut moved = false;
+        for k in ui.keys().to_vec() {
+            match k.combo.as_str() {
+                "Tab" => self.cursor = (self.cursor + 1) % n,
+                "Shift+Tab" | "Shift+ISO_Left_Tab" => self.cursor = (self.cursor + n - 1) % n,
+                "Down" => self.cursor = (self.cursor + 1).min(n - 1),
+                "Up" => self.cursor = self.cursor.saturating_sub(1),
+                "Home" => self.cursor = 0,
+                "End" => self.cursor = n - 1,
+                "space" => self.toggle(self.cursor),
+                _ => continue,
+            }
+            moved = true;
+        }
+        if moved {
+            ui.redraw = true;
+            self.follow = true;
+        }
     }
 
     fn request(&self) -> Value {
@@ -208,6 +279,41 @@ impl GenWin {
             Kind::Override => tr!("Os métodos (os que faltam implementar já vêm marcados):"),
             Kind::Delegates => tr!("Os métodos que a classe passa ao campo:"),
         };
+        self.keys(ui);
+        let accent = ui.theme.accent;
+        let ring = |ui: &mut Ui, r: Rect| {
+            // The row of the keyboard: a tint and a thin line of the accent.
+            ui.c.fill(rrect(r.x, r.y, r.w, r.h, 4.0), &solid(glove_ui::paint::draw::with_alpha(accent, 0.14)));
+            ui.c.stroke(rrect(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0, 4.0), &solid(accent), 1.0);
+        };
+        let border = if dark { rgba(70, 72, 78, 255) } else { rgba(200, 202, 208, 255) };
+        let field = if dark { rgba(30, 31, 34, 255) } else { rgba(255, 255, 255, 255) };
+        let check = |ui: &mut Ui, bx: Rect, state: u8| {
+            // 0 off, 1 on, 2 some.
+            ui.c.fill(rrect(bx.x, bx.y, bx.w, bx.h, 3.0), &solid(if state > 0 { accent } else { border }));
+            match state {
+                1 => ui.fonts.draw(ui.c, "✓", bx.x + 2.0, bx.y + 11.5, 11.0, true, rgba(255, 255, 255, 255)),
+                2 => ui.c.fill_rect(bx.x + 3.5, bx.y + 6.0, bx.w - 7.0, 2.0, &solid(rgba(255, 255, 255, 255))),
+                _ => ui.c.fill(rrect(bx.x + 1.0, bx.y + 1.0, bx.w - 2.0, bx.h - 2.0, 2.0), &solid(field)),
+            }
+        };
+        if self.kind == Kind::Constructors {
+            // The empty constructor, apart from the fields (an overload made with them).
+            let rr = Rect::new(12.0, y, w - 24.0, 26.0);
+            if self.cursor == 0 {
+                ring(ui, rr);
+            }
+            let hit = ui.hit(rr);
+            check(ui, Rect::new(rr.x + 6.0, rr.y + 6.0, 14.0, 14.0), self.empty as u8);
+            ui.fonts.draw(ui.c, tr!("Criar também um construtor vazio"), rr.x + 28.0, rr.y + 17.5, 12.5, false, text);
+            if hit.clicked {
+                self.cursor = 0;
+                self.toggle(0);
+            }
+            y += 30.0;
+            ui.c.fill_rect(16.0, y, w - 32.0, 1.0, &solid(border));
+            y += 9.0;
+        }
         ui.fonts.draw(ui.c, note, 16.0, y + 12.0, 12.5, false, text);
         y += 24.0;
         if self.kind == Kind::Constructors && self.supers.len() > 1 {
@@ -230,27 +336,19 @@ impl GenWin {
         let by = h - 16.0 - 22.0;
         // The list, with the "all" row on top (a mixed box when only some are on).
         let list = Rect::new(16.0, y, w - 32.0, (by - 16.0 - y).max(80.0));
-        let border = if dark { rgba(70, 72, 78, 255) } else { rgba(200, 202, 208, 255) };
-        let field = if dark { rgba(30, 31, 34, 255) } else { rgba(255, 255, 255, 255) };
         let head_bg = if dark { rgba(40, 41, 45, 255) } else { rgba(246, 246, 248, 255) };
         ui.c.fill(rrect(list.x, list.y, list.w, list.h, 5.0), &solid(border));
         ui.c.fill(rrect(list.x + 1.0, list.y + 1.0, list.w - 2.0, list.h - 2.0, 4.0), &solid(field));
-        let accent = ui.theme.accent;
-        let check = |ui: &mut Ui, bx: Rect, state: u8| {
-            // 0 off, 1 on, 2 some.
-            ui.c.fill(rrect(bx.x, bx.y, bx.w, bx.h, 3.0), &solid(if state > 0 { accent } else { border }));
-            match state {
-                1 => ui.fonts.draw(ui.c, "✓", bx.x + 2.0, bx.y + 11.5, 11.0, true, rgba(255, 255, 255, 255)),
-                2 => ui.c.fill_rect(bx.x + 3.5, bx.y + 6.0, bx.w - 7.0, 2.0, &solid(rgba(255, 255, 255, 255))),
-                _ => ui.c.fill(rrect(bx.x + 1.0, bx.y + 1.0, bx.w - 2.0, bx.h - 2.0, 2.0), &solid(field)),
-            }
-        };
+        let lead = self.lead();
         let head = Rect::new(list.x + 1.0, list.y + 1.0, list.w - 2.0, 26.0);
         let on = self.items.iter().filter(|i| i.on).count();
         let total = self.items.len();
         ui.c.fill(rrect(head.x, head.y, head.w, head.h, 4.0), &solid(head_bg));
         ui.c.fill_rect(head.x, head.y + head.h - 4.0, head.w, 4.0, &solid(head_bg));
         ui.c.fill_rect(head.x, head.y + head.h, head.w, 1.0, &solid(border));
+        if self.cursor == lead - 1 {
+            ring(ui, Rect::new(head.x + 1.0, head.y + 1.0, head.w - 2.0, head.h - 2.0));
+        }
         let hh = ui.hit(head);
         check(ui, Rect::new(head.x + 9.0, head.y + 6.0, 14.0, 14.0), if on == 0 { 0 } else if on == total { 1 } else { 2 });
         ui.fonts.draw(ui.c, tr!("Todos"), head.x + 31.0, head.y + 17.5, 12.5, true, text);
@@ -258,14 +356,21 @@ impl GenWin {
         let cw = ui.fonts.measure(&count, 11.5, false);
         ui.fonts.draw(ui.c, &count, head.x + head.w - 10.0 - cw, head.y + 17.5, 11.5, false, dim);
         if hh.clicked {
-            let to = on < total;
-            for it in &mut self.items {
-                it.on = to;
-            }
+            self.cursor = lead - 1;
+            self.toggle(lead - 1);
         }
         let body = Rect::new(list.x, head.y + head.h + 1.0, list.w, list.y + list.h - (head.y + head.h + 1.0));
         let row = 24.0;
         let content = self.items.len() as f32 * row + 4.0;
+        if std::mem::take(&mut self.follow) && self.cursor >= lead {
+            // The row of the keyboard in sight.
+            let top = (self.cursor - lead) as f32 * row;
+            if top < self.scroll {
+                self.scroll = top;
+            } else if top + row + 4.0 > self.scroll + body.h {
+                self.scroll = top + row + 4.0 - body.h;
+            }
+        }
         self.scroll = (self.scroll + ui.scroll_in(body)).clamp(0.0, (content - body.h).max(0.0));
         let s = ui.c.scale;
         let old = ui.c.clip();
@@ -277,7 +382,9 @@ impl GenWin {
             }
             let rr = Rect::new(body.x + 2.0, ry, body.w - 4.0, row);
             let hit = ui.hit(rr);
-            if hit.hover {
+            if self.cursor == lead + i {
+                ring(ui, rr);
+            } else if hit.hover {
                 ui.c.fill_rect(rr.x, rr.y, rr.w, rr.h, &solid(rgba(128, 128, 128, 25)));
             }
             let it = &self.items[i];
@@ -288,7 +395,8 @@ impl GenWin {
             let det = ui.fonts.ellipsize(&it.detail, 11.5, false, (rr.w - 40.0 - nw).max(0.0));
             ui.fonts.draw(ui.c, &det, rr.x + 30.0 + nw, rr.y + 16.5, 11.5, false, dim);
             if hit.clicked {
-                self.items[i].on = !self.items[i].on;
+                self.cursor = lead + i;
+                self.toggle(lead + i);
             }
         }
         ui.c.set_clip(old);
@@ -296,7 +404,7 @@ impl GenWin {
         let none = !self.items.iter().any(|i| i.on);
         // Nothing to make with no field marked (a constructor with none is still one).
         let can = !(none && matches!(self.kind, Kind::Accessors | Kind::Override | Kind::Delegates));
-        let mut go = ui.keys().iter().any(|k| k.combo == "Return");
+        let mut go = ui.keys().iter().any(|k| k.combo == "Return" || k.combo == "KP_Enter");
         if ui.keys().iter().any(|k| k.combo == "Escape") {
             out = Done::Cancel;
         }
@@ -312,7 +420,7 @@ impl GenWin {
             });
         });
         if go && can {
-            out = Done::Generate(self.kind.generate_method(), self.request());
+            out = Done::Generate(self.requests());
         }
         out
     }
@@ -336,5 +444,25 @@ mod tests {
         assert_eq!(w.request()["constructors"][0]["name"], "Object");
         assert!(GenWin::new(Kind::Accessors, 0, 1, json!({}), &json!([])).is_err());
         assert_eq!(params_of(&json!(["x", { "textDocument": {} }])).unwrap()["textDocument"], json!({}));
+    }
+
+    #[test]
+    fn the_keyboard_marks_and_the_empty_constructor_comes_apart() {
+        let c = json!({ "constructors": [{ "name": "Object", "parameters": [] }], "fields": [{ "name": "id", "type": "Long", "isField": true }, { "name": "nome", "type": "String", "isField": true }] });
+        let mut w = GenWin::new(Kind::Constructors, 0, 1, json!({}), &c).unwrap();
+        // The empty one off, the fields on, the keyboard on "All".
+        assert!(!w.empty && w.items.iter().all(|i| i.on));
+        assert_eq!(w.requests().len(), 1);
+        w.toggle(0);
+        let r = w.requests();
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0].1["fields"].as_array().unwrap().len(), 0);
+        assert_eq!(r[1].1["fields"].as_array().unwrap().len(), 2);
+        // Only the empty one: one request.
+        w.toggle(1);
+        assert_eq!(w.requests().len(), 1);
+        w.toggle(1);
+        w.toggle(2 + 1);
+        assert_eq!(w.request()["fields"].as_array().unwrap().len(), 1);
     }
 }

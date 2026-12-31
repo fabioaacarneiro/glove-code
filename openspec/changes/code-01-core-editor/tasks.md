@@ -65,3 +65,15 @@ https://github.com/fabioaacarneiro/mide`). "mide:" abaixo é o caminho dentro de
   tree-sitter no code-03); memória 130–190 MB.
 - Ficou para o code-02: a divisão do editor (panes) e o `tools/code-bench` (1.1).
 - O realce de 3.2 é o próprio (lang.rs + highlight.rs); os ícones de arquivo são os do glove-paint.
+
+## Auditoria de 2026-12-31 (Glove Code 1.5.12): o foco nos grupos, no terminal e no Claude
+
+- [x] O caminho no alto (breadcrumbs) aparece em todos os grupos do split, não só no do teclado: o
+      texto não sobe e desce mais ao trocar de grupo.
+- [x] O cursor aparece em todos os grupos; sem o teclado, mais apagado e parado (onde o texto vai cair
+      ao clicar). O do terminal sem o teclado fica vazado.
+- [x] Quem recebe o teclado tem uma borda fina da cor da aba ativa, quando há mais de um lugar que
+      poderia recebê-lo: o grupo do editor (com o split), o terminal ou o painel do Claude.
+- [x] Só o lugar ativo recebe o que é digitado (conferido com o split, o terminal e o Claude abertos:
+      cada texto caiu só onde estava o foco). Ctrl+Alt+I com o terminal em foco agora leva o teclado
+      para a caixa do Claude (antes abria o painel e o teclado ficava no terminal).
