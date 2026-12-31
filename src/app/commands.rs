@@ -150,6 +150,7 @@ pub fn all() -> Vec<Cmd> {
         c("java.new_class", tr!("Java: Novo Arquivo Java…"), &[], &[]),
         c("gform.new_screen", tr!("Arquivo: Nova Tela…"), &[], &[]),
         c("java.run", tr!("Executar: Executar"), &["F5", "Ctrl+F5"], &[]),
+        c("java.reload_deps", tr!("Java: Recarregar as Dependências (Maven ou Gradle)"), &[], &[]),
         c("task.spawn", tr!("Executar: Tarefa…"), &["Ctrl+Shift+R"], &["task::Spawn"]),
         c("task.rerun", tr!("Executar: Executar a Última Tarefa"), &["Ctrl+Alt+R"], &["task::Rerun"]),
         c("java.test", tr!("Executar: Testar"), &["Ctrl+Shift+F10"], &[]),

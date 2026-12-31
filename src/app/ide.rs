@@ -144,6 +144,27 @@ struct Installing {
     done: Receiver<Result<(), String>>,
 }
 
+/// The dependencies of a project being fetched again by its build ("Reload the dependencies").
+struct DepsJob {
+    root: PathBuf,
+    build_file: PathBuf,
+    msg: Arc<Mutex<String>>,
+    done: Receiver<Result<(), String>>,
+}
+
+/// A hash of a text (to know when a build file changed since its dependencies were loaded).
+pub(super) fn text_hash(t: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    t.hash(&mut h);
+    h.finish()
+}
+
+/// Is this file the one that declares the dependencies of a Java project?
+pub(super) fn is_build_file(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| ["pom.xml", "build.gradle", "build.gradle.kts"].iter().any(|b| n == *b))
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Caret {
     xy: (f32, f32),
@@ -202,6 +223,12 @@ pub(super) struct Ide {
     actions: Option<ActionList>,
     rename: Option<RenameBox>,
     installing: Option<Installing>,
+    deps_job: Option<DepsJob>,
+    /// The text of each build file (its hash) when its dependencies were last loaded: the
+    /// editor offers to load them again when the file is no longer that.
+    pub(super) deps_loaded: HashMap<PathBuf, u64>,
+    /// Where the button "Reload the dependencies" was drawn (the editor leaves the click).
+    pub(super) deps_button: Option<Rect>,
     /// The servers waiting to install, after the one installing.
     install_queue: Vec<&'static servers::Spec>,
     /// The servers installed by themselves in this session (tried once).
@@ -442,46 +469,9 @@ fn project_root(open: Option<&Path>, file: &Path) -> PathBuf {
     file.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("/"))
 }
 
-/// Ranks the completion items for what was typed: the ones that start with it first (with
-/// the same case before), then the ones that have its letters in order; the server's order
-/// (`sortText`) breaks the ties.
+/// Ranks the completion items for what was typed (`lsp::rank_completions`).
 pub(super) fn rank(items: &[Completion], prefix: &str) -> Vec<usize> {
-    let p: Vec<char> = prefix.to_lowercase().chars().collect();
-    let mut scored: Vec<(i32, usize)> = Vec::new();
-    for (i, it) in items.iter().enumerate() {
-        let f = if it.filter.is_empty() { &it.label } else { &it.filter };
-        let score = if p.is_empty() {
-            Some(0)
-        } else if f == prefix {
-            // A snippet with exactly the name typed comes before the keyword of the same name
-            // (`def`, `for`): it writes the whole block.
-            Some(if it.kind == 15 && it.snippet { 3600 } else { 3500 })
-        } else if f.starts_with(prefix) {
-            Some(3000)
-        } else if f.to_lowercase().starts_with(&prefix.to_lowercase()) {
-            Some(2000)
-        } else {
-            // Letters in order; a letter at the start of a word (camelCase, _) counts more.
-            let fc: Vec<char> = f.chars().collect();
-            let mut j = 0;
-            let mut score = 1000;
-            let mut prev_at = 0usize;
-            for (k, c) in fc.iter().enumerate() {
-                if j < p.len() && c.to_lowercase().next() == Some(p[j]) {
-                    let hump = k == 0 || c.is_uppercase() || fc[k - 1] == '_';
-                    score += if hump { 10 } else { 0 } - (k - prev_at) as i32;
-                    prev_at = k;
-                    j += 1;
-                }
-            }
-            (j == p.len()).then_some(score)
-        };
-        if let Some(s) = score {
-            scored.push((s - if it.deprecated { 500 } else { 0 }, i));
-        }
-    }
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| items[a.1].sort.cmp(&items[b.1].sort)));
-    scored.into_iter().map(|(_, i)| i).collect()
+    lsp::rank_completions(items, prefix)
 }
 
 /// The lines of a documentation in Markdown: (text, is code).
@@ -875,6 +865,10 @@ impl CodeApp {
                 self.jview.libs = None;
                 self.jview.libs_asked = false;
             }
+            // The dependencies declared now: fetched and loaded again, as soon as it is saved.
+            if is_build_file(&p) {
+                self.reload_dependencies(&p);
+            }
         }
     }
 
@@ -956,6 +950,7 @@ impl CodeApp {
             self.finish_format_save(tab);
         }
         self.prettier_poll();
+        self.deps_poll();
         // The installer.
         let finished = self.ide.installing.as_ref().and_then(|ins| ins.done.try_recv().ok().map(|r| (ins.spec, r)));
         if let Some((spec, r)) = finished {
@@ -3139,6 +3134,128 @@ impl CodeApp {
     // Status bar
     // ------------------------------------------------------------------
 
+    /// The work going on in the background, for the status bar (the first one shows, the
+    /// others are counted): the dependencies being fetched, a server being installed, and
+    /// what each language server says it is doing (importing the project, indexing…).
+    pub(super) fn background_work(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        if let Some(j) = &self.ide.deps_job {
+            v.push(j.msg.lock().map(|m| m.clone()).unwrap_or_default());
+        }
+        if let Some(ins) = &self.ide.installing {
+            v.push(ins.msg.lock().map(|m| m.clone()).unwrap_or_default());
+        }
+        for srv in self.ide.servers.iter().filter(|s| s.dead.is_none()) {
+            for (_, p) in &srv.progress {
+                v.push(format!("{}: {}", srv.spec.name, p));
+            }
+        }
+        v.retain(|t| !t.trim().is_empty());
+        v
+    }
+
+    /// Fetches the dependencies the build file declares (by Maven or Gradle, in the
+    /// background, what it does on the status bar), then the Java server loads the project
+    /// again. One at a time: asked again while one goes on, it waits for it.
+    pub(super) fn reload_dependencies(&mut self, build_file: &Path) {
+        let Some((build, root)) = crate::core::java::build_of(build_file) else { return };
+        if build == crate::core::java::Build::Eclipse {
+            return;
+        }
+        if let Ok(text) = std::fs::read_to_string(build_file) {
+            self.ide.deps_loaded.insert(build_file.to_path_buf(), text_hash(&text));
+        }
+        if self.ide.deps_job.as_ref().is_some_and(|j| j.root == root) {
+            return;
+        }
+        let msg = Arc::new(Mutex::new(tr!("Recarregando as dependências…").to_string()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (m, wake, r) = (msg.clone(), self.waker.handle(), root.clone());
+        std::thread::spawn(move || {
+            let say = |s: String| {
+                *m.lock().unwrap() = s;
+                wake.wake();
+            };
+            let res = crate::core::java::resolve_dependencies(build, &r, &say);
+            let _ = tx.send(res);
+            wake.wake();
+        });
+        self.ide.deps_job = Some(DepsJob { root, build_file: build_file.to_path_buf(), msg, done: rx });
+    }
+
+    /// The end of the fetching of the dependencies: the Java server of the project imports it
+    /// again (and so its libraries, the completion and the errors follow the new ones).
+    fn deps_poll(&mut self) {
+        let Some(r) = self.ide.deps_job.as_ref().and_then(|j| j.done.try_recv().ok()) else { return };
+        let Some(job) = self.ide.deps_job.take() else { return };
+        let uri = lsp::uri(&job.build_file);
+        let mut told = false;
+        for srv in self.ide.servers.iter_mut().filter(|s| s.dead.is_none() && s.spec.id == "jdtls" && job.build_file.starts_with(&s.root)) {
+            srv.client.send_notification("java/projectConfigurationUpdate", serde_json::json!({ "uri": uri }));
+            told = true;
+        }
+        self.jview.libs = None;
+        self.jview.libs_asked = false;
+        match r {
+            Ok(()) if told => self.say(tr!("Dependências baixadas; o servidor Java está carregando o projeto de novo.").to_string()),
+            Ok(()) => self.say(tr!("Dependências em dia.").to_string()),
+            Err(e) => {
+                let first = e.lines().next().unwrap_or("").to_string();
+                self.say(tr!("As dependências não vieram: {}", first).to_string());
+            }
+        }
+    }
+
+    /// The floating button over a `pom.xml` or `build.gradle` whose text changed since its
+    /// dependencies were loaded (as Android Studio's "Sync Now" and IntelliJ's "Load Maven
+    /// Changes"): it saves the file and fetches them again. While they are fetched, what is
+    /// going on, in its place.
+    pub(super) fn deps_button(&mut self, ui: &mut Ui, editor_r: Rect, ch: Chrome) {
+        self.ide.deps_button = None;
+        let Some(t) = self.tabs.get(self.active) else { return };
+        let Some(path) = t.path.clone().filter(|p| is_build_file(p)) else { return };
+        let Some((_, root)) = java::build_of(&path) else { return };
+        let now = text_hash(&t.doc.text());
+        let loaded = *self.ide.deps_loaded.entry(path.clone()).or_insert_with(|| std::fs::read_to_string(&path).map(|d| text_hash(&d)).unwrap_or(now));
+        let running = self.ide.deps_job.as_ref().filter(|j| j.root == root).map(|j| j.msg.lock().map(|m| m.clone()).unwrap_or_default());
+        if running.is_none() && loaded == now && !t.doc.modified() {
+            return;
+        }
+        let mm = if self.s.minimap && !self.zen && editor_r.w > 420.0 { 84.0 } else { 0.0 };
+        let label = match &running {
+            Some(m) => m.chars().take(56).collect::<String>(),
+            None => tr!("Recarregar as dependências").to_string(),
+        };
+        let px = 12.0;
+        let w = ui.fonts.measure(&label, px, false) + if running.is_some() { 36.0 } else { 22.0 };
+        let r = Rect::new((editor_r.x + editor_r.w - mm - 26.0 - w).max(editor_r.x + 8.0), editor_r.y + 10.0, w, 26.0);
+        let hit = ui.unreserved(|ui| ui.hit(r));
+        let accent = rgba(40, 120, 220, 255);
+        let bg = if running.is_some() { ch.status_bg } else if hit.hover { rgba(60, 136, 232, 255) } else { accent };
+        ui.c.fill(rrect(r.x - 1.0, r.y + 1.0, r.w + 2.0, r.h + 2.0, 13.0), &solid(rgba(0, 0, 0, 60)));
+        ui.c.fill(rrect(r.x, r.y, r.w, r.h, 13.0), &solid(bg));
+        let base = r.y + r.h / 2.0 + 4.0;
+        if running.is_some() {
+            ui.spinner_at(r.x + 15.0, r.y + r.h / 2.0, 12.0);
+            ui.fonts.draw(ui.c, &label, r.x + 27.0, base, px, false, ch.status_text);
+        } else {
+            ui.fonts.draw(ui.c, &label, r.x + 11.0, base, px, false, rgba(255, 255, 255, 255));
+            ui.tooltip(r, tr!("Salva o arquivo e baixa o que ele declara (Maven ou Gradle); o servidor Java carrega o projeto de novo."));
+        }
+        ui.reserve(r);
+        self.ide.deps_button = Some(r);
+        if hit.clicked && running.is_none() {
+            let i = self.active;
+            if self.tabs[i].doc.modified() {
+                // Saving fetches them (`lsp_saved`).
+                self.save(i);
+            } else {
+                self.reload_dependencies(&path);
+            }
+            ui.redraw = true;
+        }
+    }
+
     /// What the status bar shows of the servers: the problem of the cursor line (left), and
     /// the items (the problems of the file, the work of the server, the install offer).
     pub(super) fn lsp_status(&self) -> (Option<String>, Vec<(String, &'static str)>) {
@@ -3161,16 +3278,11 @@ impl CodeApp {
             let line = t.doc.line_of(t.doc.primary_sel().head) as u32;
             line_msg = ds.iter().filter(|d| d.start.0 <= line && d.end.0 >= line).min_by_key(|d| d.severity).map(|d| d.message.lines().next().unwrap_or("").to_string());
         }
-        if let Some(ins) = &self.ide.installing {
-            items.push((ins.msg.lock().map(|m| m.clone()).unwrap_or_default(), ""));
+        if self.ide.installing.is_some() {
+            // Shown with the work in the background (`background_work`).
         } else if let Some(spec) = servers::for_file(t.path.as_deref().unwrap_or(Path::new("")), t.lang.id).filter(|_| t.path.is_some() && t.virt.is_none() && self.s.lsp) {
             match t.lsp.and_then(|s| self.server(s)) {
-                Some(srv) => {
-                    if let Some((_, p)) = srv.progress.last() {
-                        let p: String = p.chars().take(60).collect();
-                        items.push((p, ""));
-                    }
-                }
+                Some(_) => {}
                 None if !self.ide.installed(spec) => {
                     let label = if matches!(spec.install, servers::Install::Manual(_)) { tr!("{}: sem servidor", t.lang.label()).to_string() } else { tr!("Instalar o servidor de {}", t.lang.label()).to_string() };
                     items.push((label, "lsp.install"));
@@ -3235,6 +3347,14 @@ mod tests {
         assert_eq!(items[r[0]].label, "asList");
         // Nothing typed (after a dot): the server's order.
         assert_eq!(rank(&items, ""), vec![2, 1, 0, 3, 4]);
+        // The same place for all (jdtls: one package): the used every day, then the shortest.
+        let jdk = vec![item("StrictMath", "9"), item("StringBuffer", "9"), item("String", "9")];
+        assert_eq!(jdk[rank(&jdk, "Str")[0]].label, "String");
+        let jpa = vec![item("EntityListeners", "9"), item("Entity", "9"), item("ExcludeDefaultListeners", "9")];
+        assert_eq!(jpa[rank(&jpa, "Ent")[0]].label, "Entity");
+        assert_eq!(jpa[rank(&jpa, "Ett")[0]].label, "Entity");
+        let arr = vec![item("ArrayStoreException", "1"), item("Arrays", "2"), item("ArrayList", "2")];
+        assert_eq!(arr[rank(&arr, "Arr")[0]].label, "ArrayList");
     }
 
     #[test]

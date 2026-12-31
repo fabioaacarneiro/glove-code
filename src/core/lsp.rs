@@ -254,6 +254,67 @@ pub struct Client {
 }
 
 /// `file://` address of a path (with the `%XX` LSP expects).
+/// Ranks the completion items for what was typed: the ones that start with it first (with
+/// the same case before), then the ones that have its letters in order; the server's order
+/// (`sortText`) breaks the ties.
+pub fn rank_completions(items: &[Completion], prefix: &str) -> Vec<usize> {
+    let p: Vec<char> = prefix.to_lowercase().chars().collect();
+    let mut scored: Vec<(i32, usize)> = Vec::new();
+    for (i, it) in items.iter().enumerate() {
+        let f = if it.filter.is_empty() { &it.label } else { &it.filter };
+        let score = if p.is_empty() {
+            Some(0)
+        } else if f == prefix {
+            // A snippet with exactly the name typed comes before the keyword of the same name
+            // (`def`, `for`): it writes the whole block.
+            Some(if it.kind == 15 && it.snippet { 3600 } else { 3500 })
+        } else if f.starts_with(prefix) {
+            Some(3000)
+        } else if f.to_lowercase().starts_with(&prefix.to_lowercase()) {
+            Some(2000)
+        } else {
+            // Letters in order; a letter at the start of a word (camelCase, _) counts more.
+            let fc: Vec<char> = f.chars().collect();
+            let mut j = 0;
+            let mut score = 1000;
+            let mut prev_at = 0usize;
+            for (k, c) in fc.iter().enumerate() {
+                if j < p.len() && c.to_lowercase().next() == Some(p[j]) {
+                    let hump = k == 0 || c.is_uppercase() || fc[k - 1] == '_';
+                    score += if hump { 10 } else { 0 } - (k - prev_at) as i32;
+                    prev_at = k;
+                    j += 1;
+                }
+            }
+            (j == p.len()).then_some(score)
+        };
+        if let Some(s) = score {
+            scored.push((s - if it.deprecated { 500 } else { 0 }, i));
+        }
+    }
+    // Ties (the servers give the same `sortText` to many, as jdtls to every class of the same
+    // package): the types used every day first, then the shortest name (`Str` gives `String`,
+    // not `StrictMath`; `@Ent`, `Entity` and not `EntityListeners`). With nothing typed, the
+    // server's order.
+    let name = |i: usize| if items[i].filter.is_empty() { items[i].label.as_str() } else { items[i].filter.as_str() };
+    let common = |i: usize| if p.is_empty() { usize::MAX } else { COMMON_TYPES.iter().position(|t| *t == name(i).split([' ', '(', '<']).next().unwrap_or("")).unwrap_or(usize::MAX) };
+    scored.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| common(a.1).cmp(&common(b.1)))
+            .then_with(|| items[a.1].sort.cmp(&items[b.1].sort))
+            .then_with(|| if p.is_empty() { std::cmp::Ordering::Equal } else { name(a.1).chars().count().cmp(&name(b.1).chars().count()).then_with(|| name(a.1).cmp(name(b.1))) })
+    });
+    scored.into_iter().map(|(_, i)| i).collect()
+}
+
+/// The types of the JDK used every day: among items the server puts at the same place, they
+/// come first (`Arr` gives `ArrayList` before `ArrayIndexOutOfBoundsException`).
+const COMMON_TYPES: &[&str] = &[
+    // The most used first (among two that tie, the earlier wins).
+    "String", "List", "ArrayList", "Map", "HashMap", "Integer", "Long", "Object", "Optional", "Set", "HashSet", "LocalDate", "LocalDateTime", "BigDecimal", "Exception", "RuntimeException", "System", "StringBuilder", "Boolean", "Double", "Override", "Thread", "Math", "Arrays", "Collections", "Objects", "Stream", "Collectors", "UUID", "LocalTime", "Instant", "Duration", "BigInteger", "Character", "Byte", "Short", "Float", "Runnable", "IllegalArgumentException", "IllegalStateException", "LinkedList", "LinkedHashMap", "TreeMap", "LinkedHashSet", "TreeSet", "Collection", "Iterator", "Scanner", "Random",
+    "Entity", "Table", "Column", "Id", "GeneratedValue", "Autowired", "Service", "Repository", "Component", "RestController", "Controller", "RequestMapping", "GetMapping", "PostMapping", "PutMapping", "DeleteMapping", "PathVariable", "RequestBody", "RequestParam", "ResponseEntity", "Transactional", "Bean", "Configuration", "Value",
+];
+
 pub fn uri(path: &Path) -> String {
     let mut out = String::from("file://");
     for b in path.to_string_lossy().bytes() {

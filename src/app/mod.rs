@@ -1211,6 +1211,12 @@ impl CodeApp {
             self.jview.libs = None;
             self.jview.libs_asked = false;
         }
+        // A build file changed by another program (git pull, a script): its dependencies too.
+        for (f, kind) in &disk {
+            if *kind == 2 && ide::is_build_file(f) && self.ide.deps_loaded.get(f).is_some_and(|h| std::fs::read_to_string(f).is_ok_and(|t| ide::text_hash(&t) != *h)) {
+                self.reload_dependencies(f);
+            }
+        }
         for f in &ch.files {
             let Some(i) = self.tabs.iter().position(|t| t.path.as_deref() == Some(f.as_path())) else { continue };
             let now = mtime(f);
@@ -1349,6 +1355,21 @@ impl CodeApp {
                 }
             }
             "java.run" => self.run_any(false),
+            "java.reload_deps" => {
+                // The build of the file in front (or of the folder open).
+                let from = self.tabs.get(self.active).and_then(|t| t.path.clone()).or_else(|| self.root.as_ref().map(|r| r.join("x")));
+                let build = from.and_then(|f| crate::core::java::build_of(&f)).and_then(|(_, root)| ["pom.xml", "build.gradle.kts", "build.gradle"].iter().map(|n| root.join(n)).find(|p| p.is_file()));
+                match build {
+                    Some(b) => {
+                        if let Some(i) = self.tabs.iter().position(|t| t.path.as_deref() == Some(b.as_path()) && t.doc.modified()) {
+                            self.save(i);
+                        } else {
+                            self.reload_dependencies(&b);
+                        }
+                    }
+                    None => self.say(tr!("Não achei o pom.xml nem o build.gradle deste projeto.").to_string()),
+                }
+            }
             "java.test" => self.run_any(true),
             "java.run_configs" => {
                 let root = self.tabs.get(self.active).and_then(|t| t.path.as_deref()).and_then(crate::core::java::build_of).map(|(_, r)| r).or_else(|| self.root.clone());
@@ -1515,9 +1536,17 @@ impl CodeApp {
                     });
                 }
             }
-            "view.zoom_in" => self.font_size = (self.font_size + 1.0).min(48.0),
-            "view.zoom_out" => self.font_size = (self.font_size - 1.0).max(7.0),
-            "view.zoom_reset" => self.font_size = self.s.font_size,
+            "view.zoom_in" | "view.zoom_out" | "view.zoom_reset" => {
+                // From the keyboard or the menu: the line at the top stays at the top.
+                if let Some(t) = self.tabs.get_mut(self.active) {
+                    t.view.zoom_at(0.0);
+                }
+                self.font_size = match cmd {
+                    "view.zoom_in" => (self.font_size + 1.0).min(48.0),
+                    "view.zoom_out" => (self.font_size - 1.0).max(7.0),
+                    _ => self.s.font_size,
+                };
+            }
             "view.whitespace" => {
                 self.s.show_whitespace = !self.s.show_whitespace;
                 let _ = self.s.save();
@@ -3060,6 +3089,17 @@ impl CodeApp {
         let line = t.doc.line_of(p.head);
         let col = t.doc.col_of(p.head) + 1;
         let mut items: Vec<(String, &str)> = lsp_items;
+        // The work in the background (fetching the dependencies, importing the project,
+        // indexing…): a spinner, the first one, and how many more; a click shows the servers.
+        let work = self.background_work();
+        let work_at = (!work.is_empty()).then(|| {
+            let mut w: String = work[0].chars().take(64).collect();
+            if work.len() > 1 {
+                w.push_str(&format!("  (+{})", work.len() - 1));
+            }
+            items.insert(0, (format!("      {w}"), "lsp.servers"));
+            0
+        });
         let mut pos = tr!("Ln {}, Col {}", line + 1, col).to_string();
         let selected: usize = t.doc.sels().iter().map(|s| s.end() - s.start()).sum();
         if t.doc.sels().len() > 1 {
@@ -3074,10 +3114,15 @@ impl CodeApp {
         items.push((t.lang.label().to_string(), "language.choose"));
         let mut x = r.x + r.w - 10.0;
         let mut clicked = None;
-        for (label, cmd) in items.iter().rev() {
+        let n_items = items.len();
+        for (k, (label, cmd)) in items.iter().enumerate().rev() {
             let w = ui.fonts.measure(label, 11.5, false);
             x -= w;
             let hr = Rect::new(x - 6.0, r.y + 1.0, w + 12.0, r.h - 1.0);
+            if work_at == Some(k) && k < n_items {
+                ui.spinner_at(x + 8.0, r.y + r.h / 2.0, 11.0);
+                ui.tooltip(hr, &work.join("\n"));
+            }
             if !cmd.is_empty() {
                 let hit = ui.hit(hr);
                 if hit.hover {
@@ -3117,8 +3162,12 @@ impl CodeApp {
                     self.wheel_zoom -= n;
                     n
                 };
-                if d != 0.0 {
-                    self.font_size = (self.font_size + d).clamp(7.0, 48.0);
+                let size = (self.font_size + d).clamp(7.0, 48.0);
+                if size != self.font_size {
+                    // Around the pointer: the line under the mouse stays where it is.
+                    let y = ui.pointer().1 - r.y;
+                    self.tabs[i].view.zoom_at(y);
+                    self.font_size = size;
                     ui.redraw = true;
                 }
             }
@@ -4175,7 +4224,7 @@ impl CodeApp {
         }
         // The popups of the language servers keep the mouse where they are.
         // The box at the top keeps its clicks (a pick does not move the cursor below it).
-        for r in self.ide.reserved.clone().into_iter().chain(self.agent.review_rects.clone()).chain(self.ide.gutter.rects.iter().map(|g| g.0)).chain(self.ide.lamps.clone()).chain(self.ide.color_rects.clone()).chain(self.ide.lens_rects.clone()).chain(self.palette.as_ref().and_then(|p| p.rect)) {
+        for r in self.ide.reserved.clone().into_iter().chain(self.agent.review_rects.clone()).chain(self.ide.gutter.rects.iter().map(|g| g.0)).chain(self.ide.lamps.clone()).chain(self.ide.color_rects.clone()).chain(self.ide.lens_rects.clone()).chain(self.palette.as_ref().and_then(|p| p.rect)).chain(self.ide.deps_button) {
             ui.reserve(r);
         }
         let lsp_modal = self.lsp_modal();
@@ -4201,6 +4250,7 @@ impl CodeApp {
             self.after_editor(ui, &resp, editor_r);
             self.tags_follow(&resp);
             self.agent_review_buttons(ui, editor_r, &resp, ch);
+            self.deps_button(ui, editor_r, ch);
             self.inline_ui(ui, editor_r, &resp, ch);
         }
         // The lines between the groups after the text (the last one registered takes the

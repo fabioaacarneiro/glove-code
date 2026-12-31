@@ -219,6 +219,8 @@ pub struct ProjectWin {
     javas: Vec<u32>,
     java: usize,
     spring_gradle: usize,
+    /// Spring: 0 application.properties, 1 application.yaml.
+    spring_yaml: usize,
     meta: Option<Initializr>,
     meta_rx: Option<Receiver<Result<Initializr, String>>>,
     meta_error: Option<String>,
@@ -298,6 +300,7 @@ impl ProjectWin {
             javas,
             java: 0,
             spring_gradle: 0,
+            spring_yaml: 0,
             meta: None,
             meta_rx: None,
             meta_error: None,
@@ -699,6 +702,11 @@ impl ProjectWin {
                         ui.radio_group(&mut self.spring_gradle, &["Maven", "Gradle"]);
                     });
                 });
+                ui.form_row(tr!("Configuração"), lw, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.radio_group(&mut self.spring_yaml, &["application.properties", "application.yaml"]);
+                    });
+                });
                 match &self.meta {
                     Some(m) => {
                         let boots: Vec<String> = m.boots.iter().map(|b| b.1.clone()).collect();
@@ -871,7 +879,7 @@ impl ProjectWin {
                 return;
             };
             let boot = m.boots.get(self.boot).map(|b| b.0.clone()).unwrap_or_default();
-            let np = NewProject { kind: Kind::Spring, name: "backend".into(), parent: dir.clone(), group: self.group.trim().to_string(), package: package.clone(), java: self.javas.get(self.java).copied().unwrap_or(21), spring_gradle: false, boot, deps: vec!["web".into(), "devtools".into()] };
+            let np = NewProject { kind: Kind::Spring, name: "backend".into(), parent: dir.clone(), group: self.group.trim().to_string(), package: package.clone(), java: self.javas.get(self.java).copied().unwrap_or(21), spring_gradle: false, yaml: self.spring_yaml == 1, boot, deps: vec!["web".into(), "devtools".into()] };
             let mut front = self.web_options("frontend", &dir);
             front.git = false;
             self.error = None;
@@ -901,7 +909,7 @@ impl ProjectWin {
             self.error = Some(self.meta_error.clone().unwrap_or_else(|| tr!("Espere o Spring Initializr responder.").to_string()));
             return;
         }
-        let np = NewProject { kind, name, parent, group: self.group.trim().to_string(), package, java: self.javas.get(self.java).copied().unwrap_or(21), spring_gradle: self.spring_gradle == 1, boot, deps };
+        let np = NewProject { kind, name, parent, group: self.group.trim().to_string(), package, java: self.javas.get(self.java).copied().unwrap_or(21), spring_gradle: self.spring_gradle == 1, yaml: self.spring_yaml == 1, boot, deps };
         self.error = None;
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {

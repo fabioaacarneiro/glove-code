@@ -198,3 +198,37 @@
 - Explorador de testes no petclinic: 84 rodados, 80 passaram, 4 pulados, igual ao `./mvnw test`.
 - O petclinic roda pelo ▶ na margem: no ar em 5 s, `GET /` e `GET /owners` → 200.
 - Ajuda "Java no Glove Code" (pt e en) e as traduções em dia.
+
+## Auditoria de 2026-12-30 (Glove Code 1.5.11)
+Pedidos do usuário no uso real (projeto Spring `ordemservico`, tema escuro), conferidos na sessão oculta:
+- [x] Busca das dependências do Novo Projeto: Ctrl+A escolhe tudo, Ctrl+Backspace (e Ctrl+Delete) apaga
+      a palavra; o campo de busca do glove-ui passou para o motor dos outros campos (seleção com o mouse e
+      com Shift, copiar, recortar, colar, desfazer, menu do botão direito).
+- [x] Cursor do editor no tema escuro: a cor clara do tema (o escurecimento automático do modo escuro
+      transformava o cursor quase branco em grafite).
+- [x] Código sem cor na prévia do Markdown: os blocos só com ``` (sem a linguagem) a tiram do próprio código
+      (Java, XML, YAML, properties, shell, Rust, Python, JS/TS, Go, Kotlin, SQL, JSON); uma árvore de
+      pastas ou um texto continuam sem cor.
+- [x] Zoom com Ctrl e a roda: no editor, a linha debaixo do ponteiro fica no mesmo lugar (também com a
+      quebra de linha); pelo teclado ou o menu, a linha do topo fica no topo. Na prévia, a âncora é a
+      palavra debaixo do ponteiro (antes, a última da linha, que a nova largura podia mandar para a próxima).
+- [x] Mudou o `pom.xml`/`build.gradle`: salvar baixa as dependências pelo próprio Maven (`dependency:resolve
+      -U`) ou Gradle e depois manda `java/projectConfigurationUpdate` ao jdtls; mudado por outro programa
+      (git pull), o mesmo.
+- [x] Botão flutuante "Recarregar as dependências" no arquivo de build mudado (como o "Sync Now" do Android
+      Studio e o "Load Maven Changes" do IntelliJ); enquanto baixa, o que está baixando no lugar dele.
+      Também na paleta: "Java: Recarregar as Dependências".
+- [x] Novo projeto Spring: `application.properties` ou `application.yaml` (`configurationFileFormat` do
+      Spring Initializr).
+- [x] Barra de status com o trabalho em segundo plano de todos os servidores (importar o projeto, indexar),
+      do Maven baixando e da instalação de servidores: o giratório, o primeiro, quantos mais, a lista
+      inteira na dica e um clique abre os Servidores (antes só o servidor da aba, e o `pom.xml` não tem um).
+- [x] Completar escolhendo o item errado (`Str` trazia `StrictMath`, `@Ent` trazia `EntityListeners`): o
+      jdtls dá o mesmo `sortText` a todas as classes de um pacote, e o empate ficava na ordem em que
+      chegaram. Agora o empate vai para os tipos de todo dia (`String`, `List`, `ArrayList`, `Map`,
+      `Optional`, as anotações do JPA e do Spring…) e depois para o nome mais curto; sem nada digitado,
+      a ordem do servidor. Bateria com o jdtls de verdade: `tests/completion_battery.rs` (22 casos, entre
+      eles `Str` → `String`, `Arr` → `ArrayList`, `Opt` → `Optional`, `Loc` → `LocalDate`, `@Ent` e `@Ett`
+      → `Entity`, `@Col` → `Column`), `cargo test --release --test completion_battery -- --ignored`.
+      `Ett` só acha `Entity` com as letras em ordem quando a lista já veio (o jdtls não acha por
+      letras soltas: com `Ett` digitado de uma vez ele não devolve `Entity`; pela lista de `E`, sim).

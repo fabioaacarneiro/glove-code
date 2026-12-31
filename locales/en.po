@@ -1708,3 +1708,39 @@ msgstr "File: New Screen…"
 
 msgid "Abra antes a pasta de um projeto."
 msgstr "Open the folder of a project first."
+
+msgid "Configuração"
+msgstr "Configuration"
+
+msgid "Recarregar as dependências"
+msgstr "Reload dependencies"
+
+msgid "Salva o arquivo e baixa o que ele declara (Maven ou Gradle); o servidor Java carrega o projeto de novo."
+msgstr "Saves the file and downloads what it declares (Maven or Gradle); the Java server loads the project again."
+
+msgid "Recarregando as dependências…"
+msgstr "Reloading dependencies…"
+
+msgid "Maven: resolvendo as dependências…"
+msgstr "Maven: resolving dependencies…"
+
+msgid "Gradle: resolvendo as dependências…"
+msgstr "Gradle: resolving dependencies…"
+
+msgid "Maven: baixando {}"
+msgstr "Maven: downloading {}"
+
+msgid "Dependências baixadas; o servidor Java está carregando o projeto de novo."
+msgstr "Dependencies downloaded; the Java server is loading the project again."
+
+msgid "Dependências em dia."
+msgstr "Dependencies up to date."
+
+msgid "As dependências não vieram: {}"
+msgstr "The dependencies could not be fetched: {}"
+
+msgid "Java: Recarregar as Dependências (Maven ou Gradle)"
+msgstr "Java: Reload Dependencies (Maven or Gradle)"
+
+msgid "Não achei o pom.xml nem o build.gradle deste projeto."
+msgstr "No pom.xml or build.gradle found for this project."

@@ -26,6 +26,8 @@ pub struct NewProject {
     pub java: u32,
     /// Spring: build with Gradle instead of Maven.
     pub spring_gradle: bool,
+    /// Spring: the configuration in `application.yaml` instead of `application.properties`.
+    pub yaml: bool,
     pub boot: String,
     pub deps: Vec<String>,
 }
@@ -284,6 +286,9 @@ pub fn initializr_url(np: &NewProject) -> String {
         enc(&np.package),
         np.java
     );
+    if np.yaml {
+        u.push_str("&configurationFileFormat=yaml");
+    }
     if !np.boot.is_empty() {
         u.push_str(&format!("&bootVersion={}", enc(&np.boot)));
     }
@@ -746,6 +751,58 @@ pub fn maven_runtime_classpath(root: &Path) -> Option<Vec<String>> {
     Some(text.trim().split(':').filter(|p| !p.is_empty()).map(String::from).collect())
 }
 
+/// The dependencies the build file declares, fetched by the build itself (what is missing is
+/// downloaded, what failed before is tried again): "Reload the dependencies" after the
+/// `pom.xml` or the `build.gradle` changes. `say` gets what it is doing (the file being
+/// downloaded); the error is the build's own (`[ERROR]` lines of Maven, the last ones of Gradle).
+pub fn resolve_dependencies(build: Build, root: &Path, say: &dyn Fn(String)) -> Result<(), String> {
+    use std::io::BufRead;
+    let cmd = match build {
+        Build::Maven => format!("{} -B -U -Dstyle.color=never dependency:resolve", tool(build, root)),
+        Build::Gradle => format!("{} --console=plain dependencies", tool(build, root)),
+        Build::Eclipse => return Ok(()),
+    };
+    say(match build {
+        Build::Maven => tr!("Maven: resolvendo as dependências…").to_string(),
+        _ => tr!("Gradle: resolvendo as dependências…").to_string(),
+    });
+    let mut child = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("{cmd} 2>&1"))
+        .current_dir(root)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let mut errors: Vec<String> = Vec::new();
+    let mut tail: Vec<String> = Vec::new();
+    if let Some(out) = child.stdout.take() {
+        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            if let Some(url) = line.split_once("Downloading from ").map(|(_, r)| r).and_then(|r| r.split_once(": ")).map(|(_, u)| u.trim()) {
+                let file = url.rsplit('/').next().unwrap_or(url);
+                say(tr!("Maven: baixando {}", file).to_string());
+            }
+            if let Some(e) = line.strip_prefix("[ERROR] ") {
+                if errors.len() < 6 && !e.trim().is_empty() && !e.starts_with("->") && !e.starts_with("Re-run") && !e.starts_with("For more information") && !e.starts_with("To see the full") {
+                    errors.push(e.trim().to_string());
+                }
+            }
+            tail.push(line);
+            if tail.len() > 8 {
+                tail.remove(0);
+            }
+        }
+    }
+    let ok = child.wait().is_ok_and(|s| s.success());
+    if ok {
+        Ok(())
+    } else if !errors.is_empty() {
+        Err(errors.join("\n"))
+    } else {
+        Err(tail.into_iter().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n"))
+    }
+}
+
 /// The newest Gradle in `~/.gradle/wrapper/dists` (`gradle-X-bin/<hash>/gradle-X/bin/gradle`).
 fn downloaded_gradle() -> Option<PathBuf> {
     let home = std::env::var_os("GRADLE_USER_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".gradle"));
@@ -897,7 +954,7 @@ mod tests {
         let base = std::env::temp_dir().join(format!("glove-code-java-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         for kind in [Kind::Plain, Kind::Maven, Kind::Gradle] {
-            let np = NewProject { kind, name: format!("{kind:?}").to_lowercase(), parent: base.clone(), group: "com.ex".into(), package: "com.ex.app".into(), java: 21, spring_gradle: false, boot: String::new(), deps: vec![] };
+            let np = NewProject { kind, name: format!("{kind:?}").to_lowercase(), parent: base.clone(), group: "com.ex".into(), package: "com.ex.app".into(), java: 21, spring_gradle: false, yaml: false, boot: String::new(), deps: vec![] };
             let (dir, main) = create(&np).unwrap();
             assert!(main.is_file(), "{kind:?}");
             assert_eq!(main_of(&std::fs::read_to_string(&main).unwrap(), &main).as_deref(), Some("com.ex.app.App"));
@@ -914,9 +971,9 @@ mod tests {
 
     #[test]
     fn the_initializr() {
-        let np = NewProject { kind: Kind::Spring, name: "minha-api".into(), parent: PathBuf::new(), group: "com.ex".into(), package: "com.ex.minhaapi".into(), java: 21, spring_gradle: false, boot: "4.2.1".into(), deps: vec!["web".into(), "data-jpa".into()] };
+        let np = NewProject { kind: Kind::Spring, name: "minha-api".into(), parent: PathBuf::new(), group: "com.ex".into(), package: "com.ex.minhaapi".into(), java: 21, spring_gradle: false, yaml: true, boot: "4.2.1".into(), deps: vec!["web".into(), "data-jpa".into()] };
         let u = initializr_url(&np);
-        assert!(u.contains("type=maven-project") && u.contains("dependencies=web,data-jpa") && u.contains("bootVersion=4.2.1"));
+        assert!(u.contains("type=maven-project") && u.contains("dependencies=web,data-jpa") && u.contains("bootVersion=4.2.1") && u.contains("configurationFileFormat=yaml"));
         let v = serde_json::json!({ "bootVersion": { "default": "4.2.1", "values": [{ "id": "4.2.2-SNAPSHOT", "name": "x" }, { "id": "4.2.1", "name": "4.2.1" }] }, "javaVersion": { "values": [{ "id": "25" }, { "id": "21" }] }, "dependencies": { "values": [{ "name": "Web", "values": [{ "id": "web", "name": "Spring Web", "description": "d" }] }] } });
         let m = parse_initializr(&v);
         assert_eq!(m.boots.len(), 1);

@@ -46,6 +46,46 @@ fn code_language(name: &str) -> Option<&'static crate::core::lang::Language> {
         .or_else(|| Some(crate::core::lang::detect(Path::new(&format!("x.{name}")), "")).filter(|l| l.family != crate::core::lang::Family::Plain))
 }
 
+/// The language of a code block whose fence says none (``` alone), from the code itself:
+/// only when it is clear (a tree of folders or a text stays without colors).
+fn guess_language(code: &str) -> Option<&'static crate::core::lang::Language> {
+    let t = code.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let lines: Vec<&str> = t.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let has = |words: &[&str]| words.iter().any(|w| t.contains(w));
+    let starts = |words: &[&str]| lines.iter().any(|l| words.iter().any(|w| l.starts_with(w)));
+    let id = if t.starts_with("<?xml") || (t.starts_with('<') && t.ends_with('>') && t.contains("</")) {
+        if has(&["<html", "<div", "<body", "<!DOCTYPE html"]) { "html" } else { "xml" }
+    } else if (t.starts_with('{') && t.ends_with('}') || t.starts_with('[') && t.ends_with(']')) && t.contains("\":") {
+        "json"
+    } else if has(&["public class ", "public interface ", "public record ", "public enum ", "@SpringBootApplication", "@RestController", "@Override", "@Entity", "@Autowired", "System.out.", "public static void main", "import java.", "import jakarta.", "import org.springframework"]) || starts(&["private final ", "@Bean", "@Service", "@Repository", "@Component", "@GetMapping", "@PostMapping"]) {
+        "java"
+    } else if starts(&["fun "]) && has(&["val ", "println(", "): "]) {
+        "kotlin"
+    } else if (starts(&["fn ", "pub fn ", "use std", "impl ", "#[derive"]) || has(&["let mut "])) && has(&["fn ", "::", "let "]) {
+        "rust"
+    } else if starts(&["package main", "func "]) && has(&["func "]) {
+        "go"
+    } else if starts(&["def ", "from ", "class "]) && lines.iter().any(|l| l.ends_with(':')) || starts(&["import "]) && !t.contains(';') && has(&["print(", "def "]) {
+        "python"
+    } else if starts(&["const ", "let ", "function ", "export ", "import "]) && has(&["=>", "function", "require(", "console.", " from '", " from \""]) {
+        if has(&[": string", ": number", "interface ", ": boolean"]) { "typescript" } else { "javascript" }
+    } else if lines.iter().all(|l| l.starts_with('#') || l.split_whitespace().next().is_some_and(|w| ["$", "sudo", "cd", "mvn", "./mvnw", "gradle", "./gradlew", "npm", "npx", "git", "curl", "docker", "java", "apt", "cargo", "export", "mkdir", "ls"].contains(&w))) {
+        "shellscript"
+    } else if starts(&["SELECT ", "INSERT ", "UPDATE ", "DELETE ", "CREATE TABLE", "ALTER TABLE", "select ", "insert into", "create table"]) {
+        "sql"
+    } else if lines.len() >= 2 && lines.iter().all(|l| l.starts_with('#') || l.starts_with("- ") || l.split_once(": ").is_some_and(|(k, _)| !k.contains(' ')) || l.ends_with(':') && !l.contains(' ')) {
+        "yaml"
+    } else if lines.iter().all(|l| l.starts_with('#') || l.split_once('=').is_some_and(|(k, _)| !k.is_empty() && !k.contains(' ') && k.contains('.'))) {
+        "ini"
+    } else {
+        return None;
+    };
+    crate::core::lang::by_id(id)
+}
+
 /// A line cut in its colored parts (the spans are in chars, in order).
 fn colored_parts(line: &str, spans: &[(usize, usize, HKind)]) -> Vec<(String, Option<HKind>)> {
     let chars: Vec<char> = line.chars().collect();
@@ -386,7 +426,21 @@ impl Preview {
 
     /// The place of the text at a height of the document (from the top of the view).
     fn anchor_at(&self, y: f32) -> Option<(usize, f32)> {
-        let i = self.runs.iter().rposition(|r| r.y <= y).or((!self.runs.is_empty()).then_some(0))?;
+        self.anchor_at_xy(f32::INFINITY, y)
+    }
+
+    /// The word under (x, y) of the content (the last one of the line at the left of x, so
+    /// it is the word under the mouse and not the end of its line, which the new size may send
+    /// to the next line), and its top on the view.
+    fn anchor_at_xy(&self, x: f32, y: f32) -> Option<(usize, f32)> {
+        let on_line = |r: &Run| r.y <= y && y < r.y + r.h.max(1.0);
+        let i = self
+            .runs
+            .iter()
+            .rposition(|r| on_line(r) && r.x <= x)
+            .or_else(|| self.runs.iter().position(on_line))
+            .or_else(|| self.runs.iter().rposition(|r| r.y <= y))
+            .or((!self.runs.is_empty()).then_some(0))?;
         Some((*self.starts.get(i)?, self.runs[i].y - self.scroll))
     }
 
@@ -517,7 +571,7 @@ impl Preview {
                     let top = y;
                     let text = c.replace('\t', "    ");
                     // The colors of the editor for the language of the fence.
-                    let spans = code_language(lang).map(|l| crate::core::colorizer::line_spans(&text, l)).unwrap_or_default();
+                    let spans = code_language(lang).or_else(|| if lang.is_empty() { guess_language(&text) } else { None }).map(|l| crate::core::colorizer::line_spans(&text, l)).unwrap_or_default();
                     let lines: Vec<&str> = text.lines().collect();
                     let bx = Rect::new(pad, top, maxw, lines.len() as f32 * lh(px) + 16.0);
                     items.push(Item::Rect(bx, 0));
@@ -855,8 +909,8 @@ impl Preview {
                 }
                 // The place under the mouse stays under it while the zoom changes.
                 if self.zoom != zoom_before {
-                    let (_, py) = ui.pointer();
-                    self.anchor = self.anchor_at(py - r.y + self.scroll);
+                    let (px, py) = ui.pointer();
+                    self.anchor = self.anchor_at_xy(px - r.x, py - r.y + self.scroll);
                 }
                 let px = (14.0 * self.zoom).round();
                 self.view_h = r.h;
@@ -1247,6 +1301,21 @@ mod tests {
         assert_eq!(p.selected_text().unwrap(), "class A {\n    in");
         p.sel = Some(((1, 2), (1, 2)));
         assert!(p.selected_text().is_none());
+    }
+
+    #[test]
+    fn a_code_block_without_language_takes_it_from_the_code() {
+        let id = |t: &str| guess_language(t).map(|l| l.id);
+        assert_eq!(id("@SpringBootApplication\npublic class OrdemservicoApplication {\n    public static void main(String[] args) {\n        SpringApplication.run(OrdemservicoApplication.class, args);\n    }\n}"), Some("java"));
+        assert_eq!(id("<dependency>\n  <groupId>a</groupId>\n</dependency>"), Some("xml"));
+        assert_eq!(id("./mvnw spring-boot:run"), Some("shellscript"));
+        assert_eq!(id("spring:\n  datasource:\n    url: jdbc:h2:mem:test"), Some("yaml"));
+        assert_eq!(id("spring.datasource.url=jdbc:h2:mem:test\nserver.port=8081"), Some("ini"));
+        assert_eq!(id("fn main() {\n    let x = 1;\n}"), Some("rust"));
+        assert_eq!(id("def soma(a, b):\n    return a + b"), Some("python"));
+        // A tree of folders, a text: no colors.
+        assert_eq!(id("ordemservico/\n├── pom.xml\n└── target/      o que o Maven gera"), None);
+        assert_eq!(id("Abra o projeto e rode os testes."), None);
     }
 
     #[test]
