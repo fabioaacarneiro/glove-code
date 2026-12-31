@@ -780,7 +780,7 @@ dependencies = [
 
 [[package]]
 name = "glove-code"
-version = "1.5.18"
+version = "1.5.19"
 dependencies = [
  "anyhow",
  "base64",
@@ -802,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "glove-config"
-version = "0.2.228"
+version = "0.2.229"
 dependencies = [
  "glove-i18n",
  "libc",
@@ -813,15 +813,15 @@ dependencies = [
 
 [[package]]
 name = "glove-i18n"
-version = "0.2.228"
+version = "0.2.229"
 
 [[package]]
 name = "glove-layout"
-version = "0.2.228"
+version = "0.2.229"
 
 [[package]]
 name = "glove-paint"
-version = "0.2.228"
+version = "0.2.229"
 dependencies = [
  "ab_glyph",
  "glove-i18n",
@@ -836,7 +836,7 @@ dependencies = [
 
 [[package]]
 name = "glove-term"
-version = "0.2.228"
+version = "0.2.229"
 dependencies = [
  "alacritty_terminal",
  "glove-config",
@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "glove-ui"
-version = "0.2.228"
+version = "0.2.229"
 dependencies = [
  "glove-config",
  "glove-layout",

@@ -2834,9 +2834,29 @@ impl CodeApp {
             }
             None if n.folder => std::fs::create_dir_all(&target),
             None => {
-                // A screen is born with its base, also from "Novo Arquivo…".
-                let text = if target.extension().is_some_and(|e| e == "gform") { crate::core::gform::blank(&typed) } else { String::new() };
-                target.parent().map(std::fs::create_dir_all).unwrap_or(Ok(())).and_then(|_| std::fs::write(&target, text))
+                // A screen is born with its base and its style file (also from "Novo Arquivo…"):
+                // where things are in the screen, how they look in the style. A style file that
+                // is already there is kept (and linked).
+                let screen = target.extension().is_some_and(|e| e == "gform");
+                let style = screen.then(|| crate::core::gform::style_of(&target)).flatten();
+                let text = if screen { crate::core::gform::blank(&typed, style.as_ref().map(|s| s.1.as_str())) } else { String::new() };
+                let made = target.parent().map(std::fs::create_dir_all).unwrap_or(Ok(())).and_then(|_| std::fs::write(&target, text));
+                match (&made, &style) {
+                    (Ok(()), Some((css, _))) if !css.exists() => {
+                        let name = target.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                        let r = css.parent().map(std::fs::create_dir_all).unwrap_or(Ok(())).and_then(|_| std::fs::write(css, crate::core::gform::style_base(&name)));
+                        if r.is_ok() {
+                            if let Some(d) = css.parent() {
+                                self.tree.refresh(d);
+                                if let Some(dd) = d.parent() {
+                                    self.tree.refresh(dd);
+                                }
+                            }
+                        }
+                        r
+                    }
+                    _ => made,
+                }
             }
         };
         match res {

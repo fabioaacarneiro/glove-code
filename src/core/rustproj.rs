@@ -107,6 +107,9 @@ fn main() {{
       <item id="file-clear" text="Limpar"/>
     </menu>
   </menubar>
+  <!-- How the screen looks is in its style file (a small CSS): this file says where the
+       components are, styles/main.css how they look. -->
+  <style src="../styles/main.css"/>
   <constraints width="fill" height="fill">
     <title id="heading" text="{title}" top="parent.top" start="parent.start" margin-top="20" margin-start="20"/>
     <small id="hint" text="Esta tela é o arquivo screens/main.gform: mude e rode de novo."
@@ -118,7 +121,7 @@ fn main() {{
     <label id="email-label" text="E-mail:" baseline="email" start="parent.start" margin-start="20"/>
     <field id="email" top="name.bottom" start="name.start" end="parent.end" width="match" margin-top="8" margin-end="20"/>
     <checkbox id="news" text="Receber avisos" top="email.bottom" start="name.start" margin-top="12"/>
-    <label id="status" text="" color="theme.accent" top="news.bottom" start="name.start" margin-top="12"/>
+    <label id="status" text="" top="news.bottom" start="name.start" margin-top="12"/>
     <button id="clear" text="Limpar" bottom="parent.bottom" end="save.start" margin-end="8" margin-bottom="20"/>
     <button id="save" text="Salvar" default="yes" bottom="parent.bottom" end="parent.end" margin-end="20" margin-bottom="20"/>
   </constraints>
@@ -127,16 +130,24 @@ fn main() {{
                 ),
             ));
             out.push((
+                "styles/main.css".into(),
+                format!(
+                    "{}\n/* The message after Salvar: in the accent of the theme, in bold. */\n#status {{ color: theme.accent; font-weight: bold; }}\n",
+                    crate::core::gform::style_base("screens/main.gform")
+                ),
+            ));
+            out.push((
                 "src/main.rs".into(),
                 format!(
-                    r#"//! {title}: the screen comes from screens/main.gform (Glove Forms), and the code talks to it
-//! by the ids of its components.
+                    r#"//! {title}: the screen comes from screens/main.gform (Glove Forms), its look from
+//! styles/main.css, and the code talks to the screen by the ids of its components.
 
 use glove_ui::form::Form;
 use glove_ui::{{run, App, Menu, Ui, WindowOptions}};
 
-/// The screen: the file's, if it is beside the program (while developing, changing the XML
-/// needs no build, only a new run); otherwise the one built into the program.
+/// The screen: the file's, if it is beside the program (while developing, changing the XML or
+/// the style needs no build, only a new run); otherwise the one built into the program, with
+/// its style.
 fn screen() -> Form {{
     let file = concat!(env!("CARGO_MANIFEST_DIR"), "/screens/main.gform");
     match Form::load(file) {{
@@ -145,7 +156,11 @@ fn screen() -> Form {{
             eprintln!("screens/main.gform:{{e}}");
             std::process::exit(1);
         }}
-        Err(_) => Form::parse(include_str!("../screens/main.gform")).expect("the built-in screen"),
+        Err(_) => Form::parse_with(
+            include_str!("../screens/main.gform"),
+            &[("../styles/main.css", include_str!("../styles/main.css"))],
+        )
+        .expect("the built-in screen"),
     }}
 }}
 
@@ -251,8 +266,9 @@ mod tests {
             assert!(open.is_file(), "{open:?}");
         }
         // A tela gerada abre no Glove Forms do glove-ui.
-        let gform = std::fs::read_to_string(base.join("tela/screens/main.gform")).unwrap();
-        let f = glove_ui::form::Form::parse(&gform).unwrap();
+        // With its style file, linked.
+        let f = glove_ui::form::Form::load(base.join("tela/screens/main.gform")).unwrap();
+        assert_eq!(f.style_files(), [base.join("tela/screens/../styles/main.css")]);
         assert_eq!(f.title(), "Tela");
         assert!(f.node("save").is_some());
         assert!(f.build_problems().is_empty(), "{:?}", f.build_problems());

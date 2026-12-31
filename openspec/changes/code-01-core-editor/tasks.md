@@ -105,3 +105,8 @@ https://github.com/fabioaacarneiro/mide`). "mide:" abaixo é o caminho dentro de
 - [x] (1.5.18) O estilo das telas fica em arquivo próprio (`<style src="../styles/x.css"/>`, glove-ui 0.2.228):
       o Design lê o `.css` da pasta da tela e desenha de novo quando ele muda. (Conferido: mudar a cor das
       operações em styles/modern-dark.css da Calculadora mudou o Design aberto.)
+- [x] (1.5.19) Projeto novo "App com Glove Forms" já vem com `styles/main.css`, ligado à tela por
+      `<style src>` (a cor do status sai do .gform para o CSS, como exemplo). "Nova tela" num projeto
+      cria `styles/<nome>.css` ao lado (screens/x.gform → styles/x.css), com um começo comentado; um
+      .css que já existe é mantido. Com o glove-ui 0.2.229: `<screen resize="scale">` (a tela cresce
+      por igual com a janela) e o Design trava a prévia de uma tela com `resizable="no"`.

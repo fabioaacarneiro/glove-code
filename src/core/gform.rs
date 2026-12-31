@@ -185,17 +185,52 @@ fn title(typed: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
-/// A new screen: the base to draw on, in the Design tab or in Glove Forms.
-pub fn blank(typed: &str) -> String {
+/// A new screen: the base to draw on, in the Design tab or in Glove Forms. `style`: the `src`
+/// of its style file (`../styles/x.css`), linked by a `<style>`.
+pub fn blank(typed: &str, style: Option<&str>) -> String {
     let title = title(typed).replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
+    let link = style.map_or(String::new(), |s| format!("  <!-- How it looks: the rules of its style file. -->\n  <style src=\"{}\"/>\n", s.replace('"', "&quot;")));
     format!(
         r#"<!-- A screen of the app. Draw it in Glove Forms or in the Design tab of Glove Code: each
      component is held by its anchors (top, bottom, start, end) to the parent or to another
      component. The code talks to them by their ids. -->
 <screen title="{title}" width="460" height="360" min-width="360" min-height="300" padding="0">
-  <constraints width="fill" height="fill">
+{link}  <constraints width="fill" height="fill">
   </constraints>
 </screen>
+"#
+    )
+}
+
+/// The style file of a new screen: `screens/x.gform` has `styles/x.css` (beside `screens/`); a
+/// screen in another folder, `styles/x.css` in its folder. The path of the file and the `src`
+/// the screen writes.
+pub fn style_of(screen: &std::path::Path) -> Option<(std::path::PathBuf, String)> {
+    let stem = screen.file_stem()?.to_str()?;
+    let dir = screen.parent()?;
+    if dir.file_name().is_some_and(|n| n == "screens") {
+        let base = dir.parent()?;
+        return Some((base.join("styles").join(format!("{stem}.css")), format!("../styles/{stem}.css")));
+    }
+    Some((dir.join("styles").join(format!("{stem}.css")), format!("styles/{stem}.css")))
+}
+
+/// The start of a style file: what it is for, and examples to begin with (in a comment: until
+/// a rule is written, the screen keeps the look of Glove).
+pub fn style_base(screen_file: &str) -> String {
+    format!(
+        r#"/* The look of {screen_file}. The screen says where its components are; this file says
+   how they look. A component no rule touches keeps the look of Glove (and follows its
+   theme). The style of the screens: docs/gform.md, section 11c, in glove-ui.
+
+   Selectors: a tag (button), a class (.primary, given by class="primary"), an id (#title),
+   with :hover, :active or :disabled. Properties: background, color, font-size, font-weight,
+   text-align, border-radius, border, appearance.
+
+   button.primary        {{ background: theme.accent; color: #ffffff; border-radius: 6; }}
+   button.primary:hover  {{ background: #3d93ff; }}
+   #title                {{ font-size: 20; font-weight: bold; }}
+*/
 "#
     )
 }
@@ -220,7 +255,7 @@ mod tests {
         assert_eq!(title("minha_tela.gform"), "Minha tela");
         assert_eq!(title("admin/opções"), "Opções");
         for name in ["Opções", "a \"b\" & <c>"] {
-            let f = glove_ui::form::Form::parse(&blank(name)).unwrap();
+            let f = glove_ui::form::Form::parse(&blank(name, None)).unwrap();
             assert_eq!(f.title(), title(name));
             assert_eq!(f.window().size.map(|s| (s.0 as u32, s.1 as u32)), Some((460, 360)));
         }
@@ -230,6 +265,24 @@ mod tests {
         let at = text.find('|').unwrap();
         let t = text.replace('|', "");
         complete(&t, at).into_iter().map(|c| c.label).collect()
+    }
+
+    #[test]
+    fn a_new_screen_comes_with_its_style() {
+        use std::path::Path;
+        let (css, src) = style_of(Path::new("/p/screens/opcoes.gform")).unwrap();
+        assert_eq!((css.as_path(), src.as_str()), (Path::new("/p/styles/opcoes.css"), "../styles/opcoes.css"));
+        let (css, src) = style_of(Path::new("/p/ui/opcoes.gform")).unwrap();
+        assert_eq!((css.as_path(), src.as_str()), (Path::new("/p/ui/styles/opcoes.css"), "styles/opcoes.css"));
+        // The screen and its style read together; the base of the style has no rule (the look of Glove).
+        let d = std::env::temp_dir().join(format!("gcode-style-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("screens")).unwrap();
+        std::fs::create_dir_all(d.join("styles")).unwrap();
+        std::fs::write(d.join("styles/opcoes.css"), style_base("opcoes.gform")).unwrap();
+        std::fs::write(d.join("screens/opcoes.gform"), blank("Opções", Some("../styles/opcoes.css"))).unwrap();
+        let f = glove_ui::form::Form::load(d.join("screens/opcoes.gform")).unwrap();
+        assert_eq!(f.style_files().len(), 1);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
