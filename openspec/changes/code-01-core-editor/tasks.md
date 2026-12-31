@@ -110,3 +110,8 @@ https://github.com/fabioaacarneiro/mide`). "mide:" abaixo é o caminho dentro de
       cria `styles/<nome>.css` ao lado (screens/x.gform → styles/x.css), com um começo comentado; um
       .css que já existe é mantido. Com o glove-ui 0.2.229: `<screen resize="scale">` (a tela cresce
       por igual com a janela) e o Design trava a prévia de uma tela com `resizable="no"`.
+- [x] (1.5.20) No Design, um atributo com valores fixos não se digita: é uma lista (sim/não, visible,
+      resize, correntes, orientação, lado, papel; "—" tira o atributo). Tamanho, cor e alinhamento
+      ficam no campo, com uma lista ▾ ao lado. O completar do .gform usa a mesma tabela do kit
+      (`glove_ui::form::choices`, glove-ui 0.2.230). (Conferido: resizable → no pela lista mudou o
+      arquivo e travou a prévia.)

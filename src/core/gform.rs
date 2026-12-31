@@ -88,18 +88,9 @@ pub fn complete(text: &str, head: usize) -> Vec<Completion> {
                 out.push(item(a, &format!("{a}=\"$1\"$0"), detail, 5, true));
             }
         }
-        Place::Value { attr, typed, .. } => {
-            let words: Vec<&str> = match attr.as_str() {
-                "width" | "height" => vec!["wrap", "fill", "match", "50%"],
-                "visible" => vec!["yes", "invisible", "gone"],
-                "enabled" | "bold" | "default" | "checked" | "resizable" | "wrap" => vec!["yes", "no"],
-                "chain-h" | "chain-v" => vec!["spread", "spread-inside", "packed"],
-                "gravity" | "align" => vec!["start", "end", "top", "bottom", "center", "center-h", "center-v", "stretch"],
-                "orientation" | "direction" => vec!["vertical", "horizontal"],
-                "side" => vec!["start", "end", "top", "bottom"],
-                "color" => vec!["theme.accent", "theme.text", "theme.text-dim", "theme.separator"],
-                _ => Vec::new(),
-            };
+        Place::Value { tag, attr, typed } => {
+            // The values of the kit (the same list the designer offers).
+            let words: &[&str] = glove_ui::form::choices(&glove_ui::layout::vocab::tag(&tag).to_string(), &attr).map_or(&[], |c| c.values());
             for w in words {
                 out.push(item(w, w, &attr, 12, false));
             }
