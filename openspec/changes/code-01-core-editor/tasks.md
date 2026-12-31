@@ -91,3 +91,9 @@ https://github.com/fabioaacarneiro/mide`). "mide:" abaixo é o caminho dentro de
       e o pom.xml rolado, fechado e aberto com `gcode minha-api`: voltou igual.)
 - [x] (1.5.14) O × de fechar a aba no tema escuro saía preto: o modo escuro trocava o traço claro por
       grafite. Agora é desenhado na cor do tema (claro), como o cursor.
+- [x] (1.5.16) F5 num arquivo que não roda sozinho (uma tela `.gform`, o Cargo.toml, um README) roda o
+      projeto do arquivo: `cargo run` (Cargo), `go run .` (Go), `npm start` (package.json com start); o
+      teste (Ctrl+F5 de teste) usa `cargo test`, `go test ./...`, `npm test`. Antes dizia "Não sei executar
+      arquivos de XML". Com o glove-ui 0.2.227, o Design mostra as telas com `<style>` (o CSS das telas) e
+      completa `<style>` e `class`. (Conferido com a Calculadora portada: as três telas no Dividido e o F5
+      com o classic.gform na frente abriu `cargo run` na pasta do projeto.)

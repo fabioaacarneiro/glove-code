@@ -104,6 +104,31 @@ fn js_tester(root: &Path) -> &'static str {
     }
 }
 
+/// The command that runs (or tests) the project of a file that does not run by itself: a
+/// screen (`.gform`), a `Cargo.toml`, a README, a picture. The nearest project from the file
+/// up: Cargo (`cargo run`), Go (`go run .`), Node (the `start` or `test` of its package.json).
+/// None: no project the runner knows (Maven and Gradle are of the Java side).
+pub fn project_command(path: &Path, test: bool) -> Option<(PathBuf, String)> {
+    let cargo = cargo_package(path);
+    let go = find_up(path, "go.mod");
+    let node = find_up(path, "package.json").filter(|r| {
+        let pkg = std::fs::read_to_string(r.join("package.json")).unwrap_or_default();
+        pkg.contains(if test { "\"test\"" } else { "\"start\"" })
+    });
+    // The nearest one (a Node app inside a Cargo workspace is the Node one).
+    let mut found: Vec<(PathBuf, String)> = Vec::new();
+    if let Some(r) = cargo {
+        found.push((r, if test { "cargo test" } else { "cargo run" }.into()));
+    }
+    if let Some(r) = go {
+        found.push((r, if test { "go test ./..." } else { "go run ." }.into()));
+    }
+    if let Some(r) = node {
+        found.push((r, if test { "npm test" } else { "npm start" }.into()));
+    }
+    found.into_iter().max_by_key(|(r, _)| r.components().count())
+}
+
 /// The command that runs the file (`test`: that tests it), in which folder.
 pub fn command(path: &Path, text: &str, lang: &str, test: bool) -> Option<(PathBuf, String)> {
     let name = path.to_string_lossy().into_owned();
@@ -322,6 +347,24 @@ pub fn marks(path: &Path, text: &str, lang: &str) -> Vec<Mark> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_does_not_run_runs_its_project() {
+        let d = std::env::temp_dir().join(format!("gcode-runner-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("screens")).unwrap();
+        std::fs::write(d.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+        let g = d.join("screens/main.gform");
+        assert_eq!(project_command(&g, false), Some((d.clone(), "cargo run".into())));
+        assert_eq!(project_command(&g, true), Some((d.clone(), "cargo test".into())));
+        // A Node app inside: its own start.
+        std::fs::create_dir_all(d.join("web")).unwrap();
+        std::fs::write(d.join("web/package.json"), "{\"scripts\": {\"start\": \"vite\"}}").unwrap();
+        assert_eq!(project_command(&d.join("web/index.html"), false), Some((d.join("web"), "npm start".into())));
+        // Without a test script, its tests are of the Cargo project.
+        assert_eq!(project_command(&d.join("web/index.html"), true), Some((d.clone(), "cargo test".into())));
+        std::fs::remove_dir_all(&d).unwrap();
+        assert_eq!(project_command(Path::new("/nowhere/readme.md"), false), None);
+    }
 
     #[test]
     fn the_marks_of_each_language() {

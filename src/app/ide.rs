@@ -3601,7 +3601,15 @@ impl CodeApp {
                     self.ide.run_queue = Some((dir, cmd));
                     return;
                 }
+                // A file that does not run by itself (a screen, a README): its project runs.
                 if java::build_of(&path).is_none() {
+                    if let Some((dir, cmd)) = crate::core::runner::project_command(&path, test) {
+                        if t.doc.modified() && !self.save(i) {
+                            return;
+                        }
+                        self.ide.run_queue = Some((dir, cmd));
+                        return;
+                    }
                     let msg = if test { tr!("Não sei testar arquivos de {}.", t.lang.name) } else { tr!("Não sei executar arquivos de {}.", t.lang.name) };
                     self.say(msg);
                     return;
