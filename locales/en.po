@@ -1780,3 +1780,9 @@ msgstr "no connection to the Mozilla server"
 
 msgid "o arquivo baixado não confere"
 msgstr "the downloaded file does not match"
+
+msgid "Maximizar o painel"
+msgstr "Maximize the panel"
+
+msgid "Restaurar o tamanho do painel"
+msgstr "Restore the size of the panel"

@@ -349,6 +349,11 @@ pub struct Preview {
     find_cur: Option<(usize, usize)>,
     pub marks: Vec<(usize, usize)>,
     view_h: f32,
+    /// Inside another view (an answer of the agent): no background, no margin, no scroll and
+    /// no zoom of its own (the view around it scrolls), the text at `base_px`, and an Inserir
+    /// beside the copy of each code block.
+    pub embedded: bool,
+    pub base_px: f32,
     /// The zoom keeps a place of the text where it was on the screen: (its char in
     /// `find_text`, its distance from the top of the view), set again after the layout.
     anchor: Option<(usize, f32)>,
@@ -405,6 +410,8 @@ pub enum Click {
     Line(u32, u32),
     /// "Abrir no Glove Forms": the designer for this file.
     Designer,
+    /// Inserir of a code block of an embedded preview: its code, at the cursor of the editor.
+    Insert(String),
 }
 
 impl Preview {
@@ -474,7 +481,30 @@ impl Preview {
     }
 
     pub fn new(kind: Kind, path: &Path) -> Self {
-        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None, only: false, bar: false, runs: Vec::new(), boxes: Vec::new(), sel: None, dragging: false, focused: false, copied: None, zoom: 1.0, zoomed: None, find_text: String::new(), starts: Vec::new(), find_ver: 0, find_cur: None, marks: Vec::new(), view_h: 400.0, anchor: None }
+        Preview { kind, version: None, blocks: Vec::new(), lay: None, scroll: 0.0, pics: HashMap::new(), base: path.parent().map(Path::to_path_buf).unwrap_or_default(), svg_text: None, form: None, form_error: None, only: false, bar: false, runs: Vec::new(), boxes: Vec::new(), sel: None, dragging: false, focused: false, copied: None, zoom: 1.0, zoomed: None, find_text: String::new(), starts: Vec::new(), find_ver: 0, find_cur: None, marks: Vec::new(), view_h: 400.0, embedded: false, base_px: 14.0, anchor: None }
+    }
+
+    /// A Markdown shown inside another view (an answer of the agent), with its text.
+    pub fn embedded(text: &str, px: f32) -> Self {
+        let mut p = Preview::new(Kind::Markdown, Path::new(""));
+        p.embedded = true;
+        p.base_px = px;
+        p.blocks = parse(text);
+        p.version = Some(0);
+        p
+    }
+
+    /// The text of an embedded one changed (the answer grows as it comes).
+    pub fn set_text(&mut self, text: &str) {
+        self.blocks = parse(text);
+        self.lay = None;
+    }
+
+    /// The height of an embedded one at a width (laid out for it).
+    pub fn height(&mut self, fonts: &glove_ui::paint::Fonts, mono: &glove_ui::paint::Fonts, w: f32) -> f32 {
+        let px = self.base_px;
+        self.layout(fonts, mono, w, px);
+        self.lay.as_ref().map(|l| l.1).unwrap_or(0.0)
     }
 
     /// The text changed (the Markdown is read again).
@@ -510,7 +540,7 @@ impl Preview {
         if self.lay.as_ref().is_some_and(|l| l.0 == wq) {
             return;
         }
-        let pad = 18.0;
+        let pad = if self.embedded { 0.0 } else { 18.0 };
         let mut items = Vec::new();
         let mut y = pad;
         let maxw = (w - 2.0 * pad).max(80.0);
@@ -862,7 +892,9 @@ impl Preview {
         let linkc = if dark { rgba(110, 175, 255, 255) } else { rgba(0, 102, 214, 255) };
         let codebg = if dark { rgba(255, 255, 255, 16) } else { rgba(0, 0, 0, 12) };
         let line = if dark { rgba(255, 255, 255, 30) } else { rgba(0, 0, 0, 30) };
-        ui.c.fill(rrect(r.x, r.y, r.w, r.h, 0.0), &solid(bg));
+        if !self.embedded {
+            ui.c.fill(rrect(r.x, r.y, r.w, r.h, 0.0), &solid(bg));
+        }
         let old = ui.c.clip();
         let sc = ui.c.scale;
         let mut clip = [(r.x * sc).round() as i32, (r.y * sc).round() as i32, ((r.x + r.w) * sc).round() as i32, ((r.y + r.h) * sc).round() as i32];
@@ -876,6 +908,7 @@ impl Preview {
             return c;
         }
         let mut click = None;
+        let mut insert: Option<String> = None;
         match self.kind {
             Kind::Form => {}
             Kind::Picture | Kind::Svg => {
@@ -907,7 +940,8 @@ impl Preview {
             Kind::Markdown => {
                 // Ctrl with the wheel, or the pinch on the touchpad, zooms the text.
                 let zoom_before = self.zoom;
-                if let Some((pts, steps)) = ui.take_ctrl_scroll_in(r) {
+                if self.embedded {
+                } else if let Some((pts, steps)) = ui.take_ctrl_scroll_in(r) {
                     if steps != 0.0 {
                         // A wheel: 10% a step (up = bigger).
                         let n = if steps.abs() < 1.0 { steps.signum() } else { steps.round().clamp(-5.0, 5.0) };
@@ -918,7 +952,7 @@ impl Preview {
                     }
                     ui.redraw = true;
                 }
-                let pinch = ui.pinch_in(r);
+                let pinch = if self.embedded { 1.0 } else { ui.pinch_in(r) };
                 if pinch != 1.0 {
                     self.zoom_to(self.zoom * pinch);
                     ui.redraw = true;
@@ -928,14 +962,14 @@ impl Preview {
                     let (px, py) = ui.pointer();
                     self.anchor = self.anchor_at_xy(px - r.x, py - r.y + self.scroll);
                 }
-                let px = (14.0 * self.zoom).round();
+                let px = if self.embedded { self.base_px } else { (14.0 * self.zoom).round() };
                 self.view_h = r.h;
                 // Longer than the view: the scroll bar at the right, the text beside it (the
                 // layout of the last frame says which; only a change lays it out again).
                 let width = |bar: bool| if bar { r.w - glove_ui::SCROLLBAR_W } else { r.w };
                 self.layout(ui.fonts, mono, width(self.bar), px);
                 let mut total = self.lay.as_ref().map(|l| l.1).unwrap_or(0.0);
-                if (total > r.h) != self.bar {
+                if (total > r.h) != self.bar && !self.embedded {
                     self.bar = !self.bar;
                     self.layout(ui.fonts, mono, width(self.bar), px);
                     total = self.lay.as_ref().map(|l| l.1).unwrap_or(0.0);
@@ -947,7 +981,7 @@ impl Preview {
                     }
                 }
                 let bar = self.bar;
-                let wheel = ui.scroll_in(r);
+                let wheel = if self.embedded { 0.0 } else { ui.scroll_in(r) };
                 self.scroll = (self.scroll + wheel).clamp(0.0, (total - r.h).max(0.0));
                 if bar {
                     let sb = Rect::new(r.x + r.w - glove_ui::SCROLLBAR_W, r.y, glove_ui::SCROLLBAR_W, r.h);
@@ -1007,7 +1041,7 @@ impl Preview {
                 if self.dragging {
                     if ui.mouse_down() {
                         // Past the top or the bottom: the text runs under the mouse.
-                        if my < r.y || my > r.y + r.h {
+                        if (my < r.y || my > r.y + r.h) && !self.embedded {
                             let d = if my < r.y { my - r.y } else { my - r.y - r.h };
                             self.scroll = (self.scroll + d * 0.3).clamp(0.0, (total - r.h).max(0.0));
                             ui.redraw = true;
@@ -1152,6 +1186,26 @@ impl Preview {
                         }
                     }
                 }
+                // Embedded (an answer of the agent): Inserir at the left of the copy, the code at
+                // the cursor of the editor.
+                if self.embedded {
+                    for (i, b) in &btns {
+                        let bx = self.boxes[*i].0;
+                        let over = mx >= r.x + bx.x && mx < r.x + bx.x + bx.w && my >= top + bx.y && my < top + bx.y + bx.h;
+                        if !over {
+                            continue;
+                        }
+                        let label = glove_config::tr!("Inserir");
+                        let lw = ui.fonts.measure(label, 11.0, false) + 14.0;
+                        let br = Rect::new(b.x - lw - 4.0, b.y, lw, b.h);
+                        let h = ui.hit(br);
+                        ui.c.fill(rrect(br.x, br.y, br.w, br.h, 5.0), &solid(if h.hover { if dark { rgba(255, 255, 255, 40) } else { rgba(0, 0, 0, 22) } } else { bg }));
+                        ui.fonts.draw(ui.c, label, br.x + 7.0, br.y + 15.0, 11.0, false, if h.hover { fg } else { dimc });
+                        if h.clicked {
+                            insert = Some(self.boxes[*i].1.clone());
+                        }
+                    }
+                }
                 // The copy button of a code block: shown with the mouse over the block.
                 for (i, b) in btns {
                     let bx = self.boxes[i].0;
@@ -1200,7 +1254,7 @@ impl Preview {
                 // The zoom: − 100% + at the bottom right, with the mouse over the text, or
                 // while it is not 100% (the percentage back to 100% with a click).
                 let recent = self.zoomed.is_some_and(|t| t.elapsed().as_secs_f32() < 1.5);
-                if hover.hover || recent || self.zoom != 1.0 {
+                if !self.embedded && (hover.hover || recent || self.zoom != 1.0) {
                     let label = format!("{}%", (self.zoom * 100.0).round() as i32);
                     let lw = ui.fonts.measure("300%", 11.5, false) + 10.0;
                     let (bw, h) = (22.0, 22.0);
@@ -1270,6 +1324,9 @@ impl Preview {
             }
         }
         ui.c.set_clip(old);
+        if let Some(code) = insert {
+            return Some(Click::Insert(code));
+        }
         let base = self.base.clone();
         click.map(|l| {
             if l.contains("://") || l.starts_with("mailto:") {

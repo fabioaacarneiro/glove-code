@@ -333,6 +333,8 @@ pub struct CodeApp {
     terms: Vec<glove_term::Session>,
     term_cur: usize,
     term_open: bool,
+    /// The terminal panel over all the area of the editor (its button, as in the VS Code).
+    term_max: bool,
     term_focus: bool,
     term_drag: Option<(f32, f32)>,
     quitting: bool,
@@ -658,6 +660,7 @@ impl CodeApp {
             terms: Vec::new(),
             term_cur: 0,
             term_open: false,
+            term_max: false,
             term_focus: false,
             term_drag: None,
             quitting: false,
@@ -1805,10 +1808,10 @@ impl CodeApp {
         // The top border drags.
         let grip = Rect::new(r.x, r.y - 3.0, r.w, 6.0);
         let hit = ui.hit(grip);
-        if hit.hover || self.term_drag.is_some() {
+        if (hit.hover && !self.term_max) || self.term_drag.is_some() {
             ui.set_cursor(glove_ui::Cursor::RowResize);
         }
-        if hit.pressed {
+        if hit.pressed && !self.term_max {
             self.term_drag = Some((ui.pointer().1, self.s.terminal_height));
         }
         if let Some((y0, h0)) = self.term_drag {
@@ -1860,13 +1863,14 @@ impl CodeApp {
             }
             self.term_url.get(&fd).and_then(|v| v.1.clone())
         });
-        // + (another shell) and ˅ (hide).
-        let buttons = [("+", 0u8), ("˅", 1)];
+        // + (another shell), maximize (four arrows to the corners; to the middle when it is
+        // maximized) and ˅ (hide).
+        let buttons = [("+", 0u8), ("", 2), ("˅", 1)];
         let mut bx = r.x + r.w - 10.0;
         if let Some(u) = url {
             let label = format!("↗ {}", tr!("Abrir {} no navegador", u.trim_start_matches("http://").trim_end_matches('/')));
             let lw = ui.fonts.measure(&label, 11.0, false) + 16.0;
-            let br = Rect::new(bx - 2.0 * 22.0 - lw - 8.0, r.y + 3.0, lw, head_h - 6.0);
+            let br = Rect::new(bx - 3.0 * 22.0 - lw - 8.0, r.y + 3.0, lw, head_h - 6.0);
             if br.x > x {
                 let h = ui.hit(br);
                 ui.c.fill(rrect(br.x, br.y, br.w, br.h, 4.0), &solid(if h.hover { ch.row_sel } else { ch.row_hover }));
@@ -1883,12 +1887,20 @@ impl CodeApp {
             if h.hover {
                 ui.c.fill(rrect(br.x, br.y, br.w, br.h, 4.0), &solid(ch.row_hover));
             }
-            let lw = ui.fonts.measure(label, 13.0, false);
-            ui.fonts.draw(ui.c, label, br.x + (br.w - lw) / 2.0, r.y + 18.0, 13.0, false, ch.text);
+            if *what == 2 {
+                corner_arrows(ui, br.x + br.w / 2.0, br.y + br.h / 2.0, self.term_max, ch.text);
+                ui.tooltip(br, if self.term_max { tr!("Restaurar o tamanho do painel") } else { tr!("Maximizar o painel") });
+            } else {
+                let lw = ui.fonts.measure(label, 13.0, false);
+                ui.fonts.draw(ui.c, label, br.x + (br.w - lw) / 2.0, r.y + 18.0, 13.0, false, ch.text);
+            }
             if h.clicked {
                 if *what == 0 {
                     let d = self.term_dir();
                     self.new_terminal(ui, d);
+                } else if *what == 2 {
+                    self.term_max = !self.term_max;
+                    self.term_focus = true;
                 } else {
                     self.term_open = false;
                     self.focus_editor();
@@ -2220,6 +2232,7 @@ impl CodeApp {
         let click = p.ui(ui, inner, &path, &self.mono, dark, bg, self.color_theme.as_ref().map(|t| &t.syntax));
         match click {
             Some(preview::Click::Url(u)) => glove_ui::links::open_url(&u),
+            Some(preview::Click::Insert(_)) => {}
             Some(preview::Click::Designer) => {
                 // Saved first: the designer reads the file (and each save on one side shows on
                 // the other: the editor follows the file, and so does the designer).
@@ -4243,7 +4256,7 @@ impl CodeApp {
                 }
             }
         }
-        let term_full = self.s.terminal_height.clamp(80.0, (main.h - 120.0).max(80.0));
+        let term_full = if self.term_max { main.h.max(80.0) } else { self.s.terminal_height.clamp(80.0, (main.h - 120.0).max(80.0)) };
         let term_h = if self.terms.is_empty() { 0.0 } else { (term_full * ease(self.term_anim)).round() };
         // The groups of tabs (the splits): the focused one goes through all below, the others
         // are drawn beside it (their strip and their text, without the keyboard).
@@ -4920,4 +4933,23 @@ fn slide(cur: f32, target: f32, dt: f32, animate: bool) -> f32 {
 fn ease(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// The icon of maximize: four arrows to the corners (out), or to the middle (in) when the panel
+/// is maximized, as in the VS Code.
+fn corner_arrows(ui: &mut Ui, cx: f32, cy: f32, inward: bool, color: glove_ui::paint::Color) {
+    use glove_ui::paint::tiny_skia::PathBuilder;
+    let (s, head) = (6.0, 3.0);
+    let mut pb = PathBuilder::new();
+    for (dx, dy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        let (far, near) = ((cx + dx * s, cy + dy * s), (cx + dx * s * 0.3, cy + dy * s * 0.3));
+        let (tip, tail, back) = if inward { (near, far, 1.0) } else { (far, near, -1.0) };
+        pb.move_to(tail.0, tail.1);
+        pb.line_to(tip.0, tip.1);
+        // The head: two short lines from the tip, back along the sides of the corner.
+        pb.move_to(tip.0 + back * dx * head, tip.1);
+        pb.line_to(tip.0, tip.1);
+        pb.line_to(tip.0, tip.1 + back * dy * head);
+    }
+    ui.c.stroke(pb.finish(), &solid(color), 1.3);
 }

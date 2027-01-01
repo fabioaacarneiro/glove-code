@@ -38,11 +38,14 @@ pub(super) struct Item {
     lay: Option<(u64, u32, Vec<VLine>)>,
     /// The code blocks of its text (Copiar, Inserir).
     blocks: Vec<String>,
+    /// An answer: its Markdown as the preview of the editor shows it (tables, the colors of
+    /// the code, the selection and the copy).
+    view: Option<super::preview::Preview>,
 }
 
 impl Item {
     fn new(e: Entry) -> Self {
-        Item { e, ver: 1, lay: None, blocks: Vec::new() }
+        Item { e, ver: 1, lay: None, blocks: Vec::new(), view: None }
     }
     fn touch(&mut self) {
         self.ver += 1;
@@ -66,6 +69,8 @@ enum Style {
     /// The row of the buttons of a permission.
     Buttons,
     Gap,
+    /// An answer in Markdown (the embedded preview of the item).
+    Md,
 }
 
 /// One line on screen of an entry.
@@ -288,6 +293,7 @@ fn plain_md(t: &str) -> String {
 }
 
 /// Markdown in lines: (text, style, code block).
+#[cfg_attr(not(test), allow(dead_code))]
 fn md(text: &str, blocks: &mut Vec<String>) -> Vec<(String, Style, Option<usize>)> {
     let mut out = Vec::new();
     let mut code: Option<usize> = None;
@@ -1383,7 +1389,8 @@ impl CodeApp {
         let mut out: Vec<VLine> = Vec::new();
         
         let mono = &self.mono;
-        let mut blocks = Vec::new();
+        let blocks = Vec::new();
+        let mut md_text: Option<String> = None;
         let prose = |out: &mut Vec<VLine>, text: &str, style: Style, ind: f32| {
             let px = if style == Style::Heading { PX + 1.0 } else { PX };
             for part in super::ide::wrap(fonts, text, px, w - 2.0 * PAD - ind) {
@@ -1415,17 +1422,8 @@ impl CodeApp {
                 gap(&mut out, 4.0);
             }
             Entry::Text { text, .. } => {
-                let mut prev_block = None;
-                for (l, style, b) in md(text, &mut blocks) {
-                    if style == Style::Code {
-                        code(&mut out, &l, Style::Code, b, b.is_some() && b != prev_block);
-                    } else if l.is_empty() {
-                        gap(&mut out, lh * 0.5);
-                    } else {
-                        prose(&mut out, &l, style, 0.0);
-                    }
-                    prev_block = b;
-                }
+                md_text = Some(text.clone());
+                out.push(VLine { text: String::new(), style: Style::Md, h: 0.0, block: None, first_of_block: false });
                 gap(&mut out, 6.0);
             }
             Entry::Tool { call, open } => {
@@ -1478,6 +1476,16 @@ impl CodeApp {
             }
         }
         let ver = it.ver;
+        // The answer laid out by its preview, at the width of the panel.
+        if let Some(t) = md_text {
+            let item = &mut self.agent.items[k];
+            let v = item.view.get_or_insert_with(|| super::preview::Preview::embedded("", PX));
+            v.set_text(&t);
+            let h = v.height(fonts, &self.mono, w - 2.0 * PAD);
+            if let Some(l) = out.iter_mut().find(|l| l.style == Style::Md) {
+                l.h = h;
+            }
+        }
         self.agent.items[k].lay = Some((ver, wq, out));
         self.agent.items[k].blocks = blocks;
     }
@@ -1537,6 +1545,17 @@ impl CodeApp {
                 let base = y + l.h / 2.0 + 4.5;
                 match l.style {
                     Style::Gap => {}
+                    Style::Md => {
+                        let rr = Rect::new(r.x + PAD, y, r.w - 2.0 * PAD, l.h);
+                        let syntax = self.color_theme.as_ref().map(|t| &t.syntax);
+                        if let Some(v) = self.agent.items[k].view.as_mut() {
+                            match v.ui(ui, rr, std::path::Path::new(""), &self.mono, dark, ch.side_bg, syntax) {
+                                Some(super::preview::Click::Url(u)) => glove_ui::links::open_url(&u),
+                                Some(super::preview::Click::Insert(code)) => insert = Some(code),
+                                _ => {}
+                            }
+                        }
+                    }
                     Style::Prose | Style::User => ui.fonts.draw(ui.c, &l.text, r.x + PAD + if l.style == Style::User { 6.0 } else { 0.0 }, base, PX, false, ch.text),
                     Style::Heading => ui.fonts.draw(ui.c, &l.text, r.x + PAD, base, PX + 1.0, true, ch.text),
                     Style::Dim => ui.fonts.draw(ui.c, &l.text, r.x + PAD + 8.0, base, PX - 1.0, false, ch.dim),
@@ -1746,7 +1765,9 @@ impl CodeApp {
         }
         // While the terminal has the keyboard, the box does not take it back (it took the
         // focus whenever nothing had it, and what was typed in the shell came here too).
-        self.agent.input_view.inactive = self.term_focus && self.term_open && !self.terms.is_empty();
+        // Nor while an answer was clicked (its selection, Ctrl+C and Ctrl+A are for it).
+        let reading = self.agent.items.iter().any(|i| i.view.as_ref().is_some_and(|v| v.has_focus()));
+        self.agent.input_view.inactive = (self.term_focus && self.term_open && !self.terms.is_empty()) || reading;
         let picking = self.agent.pick.is_some();
         // Enter sends (Shift+Enter breaks the line); with a list open, it picks.
         let skip = |k: &glove_ui::ui::KeyPress| -> bool { (k.combo == "Return" || k.combo == "KP_Enter") || (picking && (k.combo == "Up" || k.combo == "Down" || k.combo == "Escape" || k.combo == "Tab")) };
