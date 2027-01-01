@@ -117,3 +117,6 @@ https://github.com/fabioaacarneiro/mide`). "mide:" abaixo é o caminho dentro de
       arquivo e travou a prévia.)
 - [x] (1.5.21) glove-ui 0.2.231: as telas .gform conhecem o `<output>` (a saída de um comando, do
       Utilitário de Rede), e o Enter clica o botão padrão ao rodar a tela.
+- [x] (1.5.22) glove-ui 0.2.232: o `<segmented>` nas telas, e a prévia de uma tela com
+      `look="classic|modern|modern-dark"` no visual dela, qualquer que seja o do editor (a
+      clássica do Utilitário de Rede saía escura no editor escuro; a clara, com abas escuras).
