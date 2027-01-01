@@ -2743,7 +2743,15 @@ impl CodeApp {
     /// The popups take their keys before the editor (the arrows, Enter, Tab, Escape).
     pub(super) fn lsp_keys(&mut self, ui: &mut Ui, taken: &mut Vec<String>) {
         let keys: Vec<String> = ui.keys().iter().map(|k| k.combo.clone()).collect();
+        // Filling a snippet, Tab and Shift+Tab go from field to field (as in the VS Code, Zed
+        // and IntelliJ): the list shown while a field is typed closes, and Enter still takes
+        // an item of it.
+        let in_snippet = self.tabs.get(self.active).is_some_and(|t| t.doc.snippet_active());
         for k in keys {
+            if in_snippet && matches!(k.as_str(), "Tab" | "Shift+Tab" | "Shift+ISO_Left_Tab") {
+                self.ide.completion = None;
+                continue;
+            }
             if self.completion_visible() {
                 let list = self.ide.completion.as_mut().unwrap();
                 let n = list.shown.len();
