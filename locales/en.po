@@ -1747,3 +1747,36 @@ msgstr "No pom.xml or build.gradle found for this project."
 
 msgid "Criar também um construtor vazio"
 msgstr "Also create an empty constructor"
+
+msgid "Traduzir a documentação"
+msgstr "Translate the documentation"
+
+msgid "Não (como o servidor escreve)"
+msgstr "No (as the server writes it)"
+
+msgid "Do inglês, neste computador e sem internet (Bergamot, o tradutor do Firefox). O modelo (36 MB) é baixado uma vez; o código e os nomes não são traduzidos."
+msgstr "From English, on this computer and offline (Bergamot, the translator of Firefox). The model (36 MB) is downloaded once; the code and the names are not translated."
+
+msgid "Falta o pacote glove-translate (sudo apt install glove-translate)."
+msgstr "The glove-translate package is missing (sudo apt install glove-translate)."
+
+msgid "Não deu para baixar o modelo de tradução: {}"
+msgstr "Could not download the translation model: {}"
+
+msgid "O tradutor não abriu."
+msgstr "The translator did not start."
+
+msgid "Pronto."
+msgstr "Ready."
+
+msgid "O tradutor parou."
+msgstr "The translator stopped."
+
+msgid "Baixando o modelo de tradução ({} MB)…"
+msgstr "Downloading the translation model ({} MB)…"
+
+msgid "sem conexão com o servidor da Mozilla"
+msgstr "no connection to the Mozilla server"
+
+msgid "o arquivo baixado não confere"
+msgstr "the downloaded file does not match"

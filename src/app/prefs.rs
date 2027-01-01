@@ -115,7 +115,7 @@ fn others(sec: Section) -> Vec<(&'static str, &'static str)> {
         Section::Terminal => vec![(tr!("Tamanho da fonte"), "terminal.font_size")],
         Section::Keys => vec![(tr!("Atalhos do teclado"), "keymap.json bindings")],
         Section::Claude => vec![(tr!("Contas do Claude Code"), "agent_account login conta"), (tr!("Escolhas do painel"), "agent_session_options modelo modo esforço")],
-        Section::Languages => vec![(tr!("Servidores das Linguagens…"), "lsp"), (tr!("Extensões…"), "extensions"), (tr!("Por linguagem"), "languages")],
+        Section::Languages => vec![(tr!("Traduzir a documentação"), "docs_language tradução idioma português espanhol"), (tr!("Servidores das Linguagens…"), "lsp"), (tr!("Extensões…"), "extensions"), (tr!("Por linguagem"), "languages")],
         Section::Import => vec![(tr!("Importar do VS Code"), "vscode"), (tr!("Importar do Zed"), "zed"), ("settings.json", "settings.json"), ("keymap.json", "keymap.json")],
         _ => vec![],
     }
@@ -123,6 +123,8 @@ fn others(sec: Section) -> Vec<(&'static str, &'static str)> {
 
 pub struct Prefs {
     pub section: Section,
+    /// What the translator of the documentation is doing (downloading, ready, a fault).
+    pub docs_status: String,
     rulers: String,
     exclude: String,
     delay: String,
@@ -174,6 +176,7 @@ impl Prefs {
             },
             query: String::new(),
             scroll: 0.0,
+            docs_status: String::new(),
             content: 0.0,
             lang: 0,
             lang_rulers: String::new(),
@@ -365,6 +368,19 @@ impl Prefs {
             Section::Editing | Section::Completion => self.toggles(ui, s, section),
             Section::Languages => {
                 self.toggles(ui, s, section);
+                ui.space(10.0);
+                ui.form_row(tr!("Traduzir a documentação"), lw, |ui| {
+                    let mut opts = vec![tr!("Não (como o servidor escreve)").to_string()];
+                    opts.extend(crate::core::translate::LANGUAGES.iter().map(|(_, n)| n.to_string()));
+                    let mut i = crate::core::translate::LANGUAGES.iter().position(|(k, _)| *k == s.docs_language).map_or(0, |k| k + 1);
+                    if ui.popup(&mut i, &opts, 240.0) {
+                        s.docs_language = if i == 0 { String::new() } else { crate::core::translate::LANGUAGES[i - 1].0.to_string() };
+                    }
+                });
+                ui.form_note(lw, tr!("Do inglês, neste computador e sem internet (Bergamot, o tradutor do Firefox). O modelo (36 MB) é baixado uma vez; o código e os nomes não são traduzidos."));
+                if !s.docs_language.is_empty() && !self.docs_status.is_empty() {
+                    ui.form_note(lw, &self.docs_status.clone());
+                }
                 ui.space(10.0);
                 ui.horizontal(|ui| {
                     if ui.button(tr!("Servidores das Linguagens…")) {

@@ -478,6 +478,16 @@ pub(super) fn rank(items: &[Completion], prefix: &str) -> Vec<usize> {
 
 /// The lines of a documentation in Markdown: (text, is code).
 pub(super) fn md_lines(text: &str) -> Vec<(String, bool)> {
+    md_lines_with(text, false)
+}
+
+/// The lines for the translator: the code between backticks keeps them (so that it is not
+/// translated), and a name in bold at the start of an item (a parameter) gets them.
+pub(super) fn md_lines_ticked(text: &str) -> Vec<(String, bool)> {
+    md_lines_with(text, true)
+}
+
+fn md_lines_with(text: &str, ticks: bool) -> Vec<(String, bool)> {
     let mut out = Vec::new();
     let mut code = false;
     for line in text.lines() {
@@ -499,6 +509,19 @@ pub(super) fn md_lines(text: &str) -> Vec<(String, bool)> {
         let mut t = t;
         while let Some(rest) = t.trim_start().strip_prefix('>') {
             t = rest;
+        }
+        let named;
+        if ticks {
+            let lead = t.trim_start();
+            for m in ["* **", "- **", "+ **"] {
+                if let Some(r) = lead.strip_prefix(m) {
+                    if let Some(end) = r.find("**") {
+                        named = format!("{}`{}`{}", &m[..2], &r[..end], &r[end + 2..]);
+                        t = &named;
+                        break;
+                    }
+                }
+            }
         }
         let chars: Vec<char> = t.chars().collect();
         let mut i = 0;
@@ -522,6 +545,9 @@ pub(super) fn md_lines(text: &str) -> Vec<(String, bool)> {
                 continue;
             }
             if c == '`' || (c == '*' && chars.get(i + 1) == Some(&'*')) {
+                if ticks && c == '`' {
+                    s.push('`');
+                }
                 i += if c == '*' { 2 } else { 1 };
                 continue;
             }
@@ -2974,13 +3000,26 @@ impl CodeApp {
         }
     }
 
+    /// The lines of a documentation as shown: translated to the language of the settings
+    /// (`docs_language`) when the translation is ready, else as the server wrote them.
+    pub(super) fn doc_lines(&mut self, text: &str) -> Vec<(String, bool)> {
+        self.docs.set_lang(&self.s.docs_language);
+        if self.s.docs_language.is_empty() {
+            return md_lines(text);
+        }
+        match self.docs.lines(&md_lines_ticked(text)) {
+            Some(lines) => lines.into_iter().map(|(l, code)| if code { (l, code) } else { (l.replace('`', ""), code) }).collect(),
+            None => md_lines(text),
+        }
+    }
+
     /// A box with a documentation in Markdown (code in the editor's font). Returns its place.
     #[allow(clippy::too_many_arguments)]
     fn draw_doc(&mut self, ui: &mut Ui, text: &str, x: f32, y: f32, w: f32, max_lines: usize, ch: Chrome, dark: bool) -> Rect {
         let px = 12.0;
         let mpx = (self.font_size * 0.9).max(11.0);
         let mut lines: Vec<(String, bool)> = Vec::new();
-        for (l, code) in md_lines(text) {
+        for (l, code) in self.doc_lines(text) {
             if code {
                 lines.push((self.mono.ellipsize(&l, mpx, false, w - 20.0), true));
             } else if l.is_empty() {
@@ -3018,9 +3057,10 @@ impl CodeApp {
         }
         let (text, at) = (h.text.clone(), h.at);
         let mpx = (self.font_size * 0.9).max(11.0);
-        let natural = md_lines(&text).iter().map(|(l, code)| if *code { self.mono.measure(l, mpx, false) } else { ui.fonts.measure(l, 12.0, false) }).fold(120.0_f32, f32::max) + 22.0;
+        let shown = self.doc_lines(&text);
+        let natural = shown.iter().map(|(l, code)| if *code { self.mono.measure(l, mpx, false) } else { ui.fonts.measure(l, 12.0, false) }).fold(120.0_f32, f32::max) + 22.0;
         let w = natural.min(560.0).min(ui.c.w - 8.0);
-        let lines = md_lines(&text).len().min(18) as f32;
+        let lines = shown.len().min(18) as f32;
         let est_h = lines * 17.0 + 14.0;
         let line_top = c.r.y + (((at.1 - c.r.y) / c.lh).floor() * c.lh);
         let x = (at.0 - 20.0).clamp(0.0, (ui.c.w - w - 4.0).max(0.0));
@@ -3040,7 +3080,7 @@ impl CodeApp {
         let post: String = chars[b.min(chars.len())..].iter().collect();
         let full_w = self.mono.measure(&sig.label, px, false);
         let w = (full_w + 20.0).min(ui.c.w - 8.0);
-        let doc_line = md_lines(&sig.doc).into_iter().find(|l| !l.0.is_empty()).map(|l| l.0);
+        let doc_line = self.doc_lines(&sig.doc).into_iter().find(|l| !l.0.is_empty()).map(|l| l.0);
         let h = if doc_line.is_some() { 46.0 } else { 26.0 };
         let x = (c.xy.0 - 20.0).clamp(0.0, (ui.c.w - w - 4.0).max(0.0));
         let y = if c.xy.1 - h - 4.0 > c.r.y { c.xy.1 - h - 4.0 } else { c.xy.1 + c.lh + 4.0 };
@@ -3374,6 +3414,33 @@ mod tests {
         assert_eq!(jpa[rank(&jpa, "Ett")[0]].label, "Entity");
         let arr = vec![item("ArrayStoreException", "1"), item("Arrays", "2"), item("ArrayList", "2")];
         assert_eq!(arr[rank(&arr, "Arr")[0]].label, "ArrayList");
+    }
+
+    /// With the real translator (GLOVE_TRANSLATE and a model in XDG_DATA_HOME): a Javadoc in
+    /// Portuguese, the code and the names as they are. `cargo test -- --ignored translated`.
+    #[test]
+    #[ignore]
+    fn the_docs_translated() {
+        let (w, _r) = crate::core::colorizer::Waker::new().map(|w| { let h = w.handle(); (w, h) }).unwrap();
+        let mut d = crate::core::translate::Docs::new(w.handle());
+        d.set_lang("pt");
+        let md = "```java\nString java.lang.String.format(String format, Object... args)\n```\nReturns a formatted string using the specified `format` string and arguments.\n\n* **Parameters:**\n* **format** A format string\n* **args** Arguments referenced by the format specifiers in the format string.\n* **Returns:**\n* A formatted string";
+        let lines = md_lines_ticked(md);
+        let start = std::time::Instant::now();
+        let out = loop {
+            d.poll();
+            if let Some(o) = d.lines(&lines) {
+                break o;
+            }
+            assert!(start.elapsed().as_secs() < 60, "{}", d.status);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        for (l, c) in &out {
+            eprintln!("{} {l}", if *c { "C" } else { " " });
+        }
+        assert!(out[0].1 && out[0].0.contains("String.format"));
+        assert!(out.iter().any(|(l, _)| l.starts_with("• `format` ")));
+        assert!(out.iter().any(|(l, _)| l.contains("Parâmetros")));
     }
 
     #[test]

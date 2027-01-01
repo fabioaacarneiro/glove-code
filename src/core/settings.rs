@@ -81,6 +81,8 @@ pub struct Settings {
     pub lsp: bool,
     /// The documentation under the mouse.
     pub hover: bool,
+    /// The documentation of the servers translated (`"pt"`, `"es"`), or as it comes (empty).
+    pub docs_language: String,
     /// The completion list opens by itself as you type.
     pub suggest_on_type: bool,
     /// A missing language server is installed by itself when a file of its language opens.
@@ -146,6 +148,7 @@ impl Default for Settings {
             cursor_blink: true,
             lsp: true,
             hover: true,
+            docs_language: String::new(),
             suggest_on_type: true,
             auto_install: true,
             completion_tab_accepts: false,
@@ -315,6 +318,9 @@ impl Settings {
         }
         if let Some(b) = v.get("enable_language_server").and_then(Value::as_bool) {
             s.lsp = b;
+        }
+        if let Some(l) = v.get("docs_language").and_then(Value::as_str) {
+            s.docs_language = if crate::core::translate::LANGUAGES.iter().any(|(k, _)| *k == l) { l.to_string() } else { String::new() };
         }
         if let Some(b) = v.get("hover_popover_enabled").and_then(Value::as_bool) {
             s.hover = b;
@@ -513,6 +519,7 @@ impl Settings {
             "ensure_final_newline_on_save": self.ensure_final_newline,
             "remove_trailing_whitespace_on_save": self.trim_trailing_whitespace,
         });
+        v["docs_language"] = json!(if self.docs_language.is_empty() { "original" } else { self.docs_language.as_str() });
         // Out of the macro (its recursion has a limit).
         v["code_lens"] = json!(self.code_lens);
         v["format_on_paste"] = json!(self.format_on_paste);

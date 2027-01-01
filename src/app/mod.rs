@@ -272,6 +272,8 @@ pub struct CodeApp {
     untitled: usize,
     waker: Waker,
     colorizer: Colorizer,
+    /// The documentation of the servers in the language of the settings (`docs_language`).
+    docs: crate::core::translate::Docs,
     mono: Fonts,
     font_size: f32,
     palette: Option<Palette>,
@@ -596,6 +598,7 @@ impl CodeApp {
         let keymap = commands::keymap(&settings::load_keymap(&settings::keymap_path()));
         let waker = Waker::new().expect("pipe");
         let colorizer = Colorizer::new(waker.handle());
+        let docs = crate::core::translate::Docs::new(waker.handle());
         let mono = Fonts::load_family(&s.font_family).or_else(Fonts::load_mono).expect("fonte monoespaçada");
         let font_size = s.font_size;
         let tree = Tree::new(s.exclude.clone());
@@ -615,6 +618,7 @@ impl CodeApp {
             untitled: 0,
             waker,
             colorizer,
+            docs,
             mono,
             font_size,
             palette: None,
@@ -2120,6 +2124,7 @@ impl CodeApp {
             return;
         };
         let mut s = self.s.clone();
+        p.docs_status.clone_from(&self.docs.status);
         match p.ui(ui, &mut s) {
             prefs::Ask::None => {}
             prefs::Ask::Changed => {
@@ -4027,6 +4032,9 @@ impl CodeApp {
             }
         }
         // Colors that arrived.
+        if self.docs.poll() {
+            ui.redraw = true;
+        }
         for c in self.colorizer.poll() {
             if let Some(t) = self.tabs.iter_mut().find(|t| t.id == c.doc) {
                 if c.version <= t.doc.version && (t.colored == u64::MAX || c.version >= t.colored || t.colored > t.doc.version) {

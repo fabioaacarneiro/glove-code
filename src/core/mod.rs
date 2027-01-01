@@ -41,6 +41,7 @@ pub mod store;
 pub mod syntax;
 pub mod tasks;
 pub mod themes;
+pub mod translate;
 pub mod wasm_ext;
 pub mod watch;
 pub mod web;

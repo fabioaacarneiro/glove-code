@@ -22,7 +22,7 @@ Architecture: $a
 Maintainer: Fabio Carneiro <fabio@Aspire5>
 Installed-Size: $kb
 Depends: libc6, libxkbcommon0, libwayland-client0, libwayland-egl1, libegl1, libgles2, fonts-dejavu-core
-Recommends: git
+Recommends: git, glove-translate
 Suggests: default-jdk
 Breaks: glove (<< 0.15.254)
 Replaces: glove (<< 0.15.254)
