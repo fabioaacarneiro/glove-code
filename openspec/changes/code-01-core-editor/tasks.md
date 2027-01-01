@@ -115,3 +115,5 @@ https://github.com/fabioaacarneiro/mide`). "mide:" abaixo é o caminho dentro de
       ficam no campo, com uma lista ▾ ao lado. O completar do .gform usa a mesma tabela do kit
       (`glove_ui::form::choices`, glove-ui 0.2.230). (Conferido: resizable → no pela lista mudou o
       arquivo e travou a prévia.)
+- [x] (1.5.21) glove-ui 0.2.231: as telas .gform conhecem o `<output>` (a saída de um comando, do
+      Utilitário de Rede), e o Enter clica o botão padrão ao rodar a tela.
