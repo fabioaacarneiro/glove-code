@@ -310,6 +310,8 @@ pub struct CodeApp {
     ask: Option<Ask>,
     naming: Option<Naming>,
     tree_menu: Option<(PathBuf, bool, (f32, f32))>,
+    /// The tab (its id) whose menu is open, and its group.
+    tab_menu: Option<(u64, u32)>,
     activity: Instant,
     /// The two fingers with Ctrl add up here until a point of the font.
     wheel_zoom: f32,
@@ -597,6 +599,12 @@ impl CodeApp {
         crate::core::servers::reload_extension_servers();
         let (s, settings_error) = Settings::load();
         let _ = s.ensure_file();
+        // Light or dark before the window opens (the first frame already in it).
+        glove_ui::paint::theme::set_shade(match s.theme {
+            ThemeMode::Dark => glove_ui::paint::theme::Shade::Dark,
+            ThemeMode::Light => glove_ui::paint::theme::Shade::Light,
+            ThemeMode::System => glove_ui::paint::theme::Shade::System,
+        });
         let keymap = commands::keymap(&settings::load_keymap(&settings::keymap_path()));
         let waker = Waker::new().expect("pipe");
         let colorizer = Colorizer::new(waker.handle());
@@ -648,6 +656,7 @@ impl CodeApp {
             ask: None,
             naming: None,
             tree_menu: None,
+            tab_menu: None,
             activity: Instant::now(),
             wheel_zoom: 0.0,
             tree_drag: None,
@@ -1887,13 +1896,17 @@ impl CodeApp {
             if h.hover {
                 ui.c.fill(rrect(br.x, br.y, br.w, br.h, 4.0), &solid(ch.row_hover));
             }
-            if *what == 2 {
-                corner_arrows(ui, br.x + br.w / 2.0, br.y + br.h / 2.0, self.term_max, ch.text);
-                ui.tooltip(br, if self.term_max { tr!("Restaurar o tamanho do painel") } else { tr!("Maximizar o painel") });
-            } else {
-                let lw = ui.fonts.measure(label, 13.0, false);
-                ui.fonts.draw(ui.c, label, br.x + (br.w - lw) / 2.0, r.y + 18.0, 13.0, false, ch.text);
-            }
+            let _ = label;
+            panel_icon(ui, *what, br.x + br.w / 2.0, br.y + br.h / 2.0, self.term_max, ch.text);
+            ui.tooltip(
+                br,
+                match what {
+                    0 => tr!("Novo terminal"),
+                    2 if self.term_max => tr!("Restaurar o tamanho do painel"),
+                    2 => tr!("Maximizar o painel"),
+                    _ => tr!("Esconder o painel"),
+                },
+            );
             if h.clicked {
                 if *what == 0 {
                     let d = self.term_dir();
@@ -2508,6 +2521,17 @@ impl CodeApp {
         c
     }
 
+    /// The kit in the light or dark of the setting (its controls, menus and windows), not only
+    /// the colors of the editor: else a Claro over a dark system came out black.
+    fn apply_shade(&self) {
+        use glove_ui::paint::theme::{set_shade, Shade};
+        set_shade(match self.s.theme {
+            ThemeMode::Dark => Shade::Dark,
+            ThemeMode::Light => Shade::Light,
+            ThemeMode::System => Shade::System,
+        });
+    }
+
     fn dark(&self) -> bool {
         match self.s.theme {
             ThemeMode::Dark => true,
@@ -2924,6 +2948,72 @@ impl CodeApp {
             }
         }
         self.naming = Some(Naming { dir, old: None, folder: false, screen: true, name: String::new(), fresh: true });
+    }
+
+    /// What the menu of a tab chose (the tab and its group in `tab_menu`).
+    fn tab_menu_action(&mut self, ui: &mut Ui, id: &str) {
+        let Some((tab, gid)) = self.tab_menu.take() else { return };
+        let Some(i) = self.tab_index(tab) else { return };
+        let strip: Vec<u64> = self.groups.get(gid).map(|g| g.tabs.clone()).unwrap_or_default();
+        let pos = strip.iter().position(|t| *t == tab).unwrap_or(0);
+        let path = self.tabs[i].path.clone();
+        let close: Vec<u64> = match id {
+            "tabmenu.close" => vec![tab],
+            "tabmenu.close_others" => strip.iter().copied().filter(|t| *t != tab).collect(),
+            "tabmenu.close_saved" => strip.iter().copied().filter(|t| self.tab_index(*t).is_some_and(|j| !self.tabs[j].doc.modified())).collect(),
+            "tabmenu.close_all" => strip.clone(),
+            "tabmenu.close_left" => pos.checked_sub(1).map(|p| vec![strip[p]]).unwrap_or_default(),
+            "tabmenu.close_right" => strip.get(pos + 1).map(|t| vec![*t]).unwrap_or_default(),
+            "tabmenu.close_all_left" => strip[..pos].to_vec(),
+            "tabmenu.close_all_right" => strip.get(pos + 1..).map(<[u64]>::to_vec).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        match id {
+            "tabmenu.split_right" => self.split_active(groups::Side::Right),
+            "tabmenu.split_left" => self.split_active(groups::Side::Left),
+            "tabmenu.split_down" => self.split_active(groups::Side::Bottom),
+            "tabmenu.split_up" => self.split_active(groups::Side::Top),
+            "tabmenu.copy_path" => {
+                if let Some(p) = &path {
+                    ui.copy(&p.display().to_string());
+                }
+            }
+            "tabmenu.copy_rel" => {
+                if let Some(p) = &path {
+                    let rel = self.root.as_ref().and_then(|r| p.strip_prefix(r).ok()).unwrap_or(p).display().to_string();
+                    ui.copy(&rel);
+                }
+            }
+            "tabmenu.reveal" => {
+                if let Some(at) = path.as_ref().and_then(|p| p.parent()) {
+                    if std::process::Command::new("glove-files").arg(at).spawn().is_err() {
+                        let _ = std::process::Command::new("xdg-open").arg(at).spawn();
+                    }
+                }
+            }
+            _ => {}
+        }
+        // The saved ones close now; of those with changes, the first asks (the others stay, and
+        // the note says so).
+        let mut asking = false;
+        let mut kept = 0;
+        for t in close {
+            let Some(j) = self.tab_index(t) else { continue };
+            if self.tabs[j].doc.modified() && self.tabs[j].virt.is_none() {
+                if asking {
+                    kept += 1;
+                } else {
+                    asking = true;
+                    self.close_tab(j);
+                }
+            } else {
+                self.close_tab_now(j);
+            }
+        }
+        if kept > 0 {
+            self.say(tr!("{} abas com mudanças não salvas ficaram abertas.", kept).to_string());
+        }
+        self.redraw_main = true;
     }
 
     fn tree_action(&mut self, ui: &mut Ui, id: &str) {
@@ -3666,11 +3756,48 @@ impl CodeApp {
             tabbar::TabAct::Select(i) => tabbar::TabAct::Select(order.get(i).copied().unwrap_or(usize::MAX)),
             tabbar::TabAct::Close(i) => tabbar::TabAct::Close(order.get(i).copied().unwrap_or(usize::MAX)),
             tabbar::TabAct::Press(i) => tabbar::TabAct::Press(order.get(i).copied().unwrap_or(usize::MAX)),
+            tabbar::TabAct::Menu(i) => tabbar::TabAct::Menu(order.get(i).copied().unwrap_or(usize::MAX)),
             other => other,
         });
         match act {
             Some(tabbar::TabAct::Select(i)) | Some(tabbar::TabAct::Press(i)) if i >= self.tabs.len() => {}
-            Some(tabbar::TabAct::Close(i)) if i >= self.tabs.len() => {}
+            Some(tabbar::TabAct::Close(i)) | Some(tabbar::TabAct::Menu(i)) if i >= self.tabs.len() => {}
+            Some(tabbar::TabAct::Menu(i)) => {
+                if i != self.active {
+                    self.push_history();
+                    self.active = i;
+                    self.tabs[i].view.take_focus = true;
+                    self.session_dirty = true;
+                }
+                self.groups.focus = gid;
+                let pos = order.iter().position(|&o| o == i).unwrap_or(0);
+                let (left, right) = (pos > 0, pos + 1 < order.len());
+                let has_path = self.tabs[i].path.is_some();
+                let item = |id: &str, label: &str, on: bool| MenuItem::new(id, label, "").enabled(on);
+                let mut items = vec![
+                    item("tabmenu.close", &tr!("Fechar"), true),
+                    item("tabmenu.close_others", &tr!("Fechar as Outras"), order.len() > 1),
+                    item("tabmenu.close_saved", &tr!("Fechar as Salvas"), true),
+                    item("tabmenu.close_all", &tr!("Fechar Todas"), true),
+                    MenuItem::Separator,
+                    item("tabmenu.close_left", &tr!("Fechar a da Esquerda"), left),
+                    item("tabmenu.close_right", &tr!("Fechar a da Direita"), right),
+                    item("tabmenu.close_all_left", &tr!("Fechar Todas à Esquerda"), left),
+                    item("tabmenu.close_all_right", &tr!("Fechar Todas à Direita"), right),
+                    MenuItem::Separator,
+                ];
+                let split = order.len() > 1;
+                items.push(item("tabmenu.split_right", &tr!("Dividir à Direita"), split));
+                items.push(item("tabmenu.split_left", &tr!("Dividir à Esquerda"), split));
+                items.push(item("tabmenu.split_down", &tr!("Dividir Abaixo"), split));
+                items.push(item("tabmenu.split_up", &tr!("Dividir Acima"), split));
+                items.push(MenuItem::Separator);
+                items.push(item("tabmenu.copy_path", &tr!("Copiar o Caminho"), has_path));
+                items.push(item("tabmenu.copy_rel", &tr!("Copiar o Caminho Relativo"), has_path));
+                items.push(item("tabmenu.reveal", &tr!("Mostrar no Arquivos"), has_path));
+                ui.context_menu(ui.pointer(), &items);
+                self.tab_menu = Some((self.tabs[i].id, gid));
+            }
             Some(tabbar::TabAct::Press(i)) => {
                 self.tab_drag = Some(TabDrag { tab: self.tabs[i].id, file: None, from: gid, start: ui.pointer(), moving: false });
                 if i != self.active {
@@ -4045,6 +4172,7 @@ impl CodeApp {
             }
         }
         // Colors that arrived.
+        self.apply_shade();
         if self.docs.poll() {
             ui.redraw = true;
         }
@@ -4184,6 +4312,8 @@ impl CodeApp {
         for a in &menu {
             if a.starts_with("tree.") || a.starts_with("proj.") {
                 self.tree_action(ui, a);
+            } else if a.starts_with("tabmenu.") {
+                self.tab_menu_action(ui, a);
             } else if let Some(c) = commands::all().iter().find(|c| c.id == a) {
                 acts.push(c.id);
             }
@@ -4935,12 +5065,33 @@ fn ease(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// The icon of maximize: four arrows to the corners (out), or to the middle (in) when the panel
-/// is maximized, as in the VS Code.
-fn corner_arrows(ui: &mut Ui, cx: f32, cy: f32, inward: bool, color: glove_ui::paint::Color) {
+/// The icons of the head of the terminal, drawn with the same line: + (0), the chevron that
+/// hides (1), and maximize (2): four arrows to the corners, or to the middle when the panel is
+/// maximized, as in the VS Code. In their true colors (the dark theme does not dim them).
+fn panel_icon(ui: &mut Ui, what: u8, cx: f32, cy: f32, inward: bool, color: glove_ui::paint::Color) {
     use glove_ui::paint::tiny_skia::PathBuilder;
-    let (s, head) = (6.0, 3.0);
     let mut pb = PathBuilder::new();
+    match what {
+        0 => {
+            pb.move_to(cx - 5.0, cy);
+            pb.line_to(cx + 5.0, cy);
+            pb.move_to(cx, cy - 5.0);
+            pb.line_to(cx, cy + 5.0);
+        }
+        1 => {
+            pb.move_to(cx - 5.0, cy - 2.5);
+            pb.line_to(cx, cy + 2.5);
+            pb.line_to(cx + 5.0, cy - 2.5);
+        }
+        _ => corner_arrows(&mut pb, cx, cy, inward),
+    }
+    if let Some(p) = pb.finish() {
+        glove_ui::paint::draw::true_colors(ui.c, |c| c.stroke(Some(p), &solid(color), 1.4));
+    }
+}
+
+fn corner_arrows(pb: &mut glove_ui::paint::tiny_skia::PathBuilder, cx: f32, cy: f32, inward: bool) {
+    let (s, head) = (6.0, 3.0);
     for (dx, dy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
         let (far, near) = ((cx + dx * s, cy + dy * s), (cx + dx * s * 0.3, cy + dy * s * 0.3));
         let (tip, tail, back) = if inward { (near, far, 1.0) } else { (far, near, -1.0) };
@@ -4951,5 +5102,4 @@ fn corner_arrows(ui: &mut Ui, cx: f32, cy: f32, inward: bool, color: glove_ui::p
         pb.line_to(tip.0, tip.1);
         pb.line_to(tip.0, tip.1 + back * dy * head);
     }
-    ui.c.stroke(pb.finish(), &solid(color), 1.3);
 }

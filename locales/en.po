@@ -1786,3 +1786,45 @@ msgstr "Maximize the panel"
 
 msgid "Restaurar o tamanho do painel"
 msgstr "Restore the size of the panel"
+
+msgid "Novo terminal"
+msgstr "New terminal"
+
+msgid "Esconder o painel"
+msgstr "Hide the panel"
+
+msgid "Fechar as Outras"
+msgstr "Close Others"
+
+msgid "Fechar as Salvas"
+msgstr "Close Saved"
+
+msgid "Fechar Todas"
+msgstr "Close All"
+
+msgid "Fechar a da Esquerda"
+msgstr "Close the One to the Left"
+
+msgid "Fechar a da Direita"
+msgstr "Close the One to the Right"
+
+msgid "Fechar Todas à Esquerda"
+msgstr "Close All to the Left"
+
+msgid "Fechar Todas à Direita"
+msgstr "Close All to the Right"
+
+msgid "Dividir à Direita"
+msgstr "Split Right"
+
+msgid "Dividir à Esquerda"
+msgstr "Split Left"
+
+msgid "Dividir Abaixo"
+msgstr "Split Down"
+
+msgid "Dividir Acima"
+msgstr "Split Up"
+
+msgid "{} abas com mudanças não salvas ficaram abertas."
+msgstr "{} tabs with unsaved changes stayed open."

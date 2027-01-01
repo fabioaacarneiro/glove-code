@@ -106,6 +106,36 @@ struct Conn {
     inline: Option<String>,
     /// A login is wanted.
     auth: Vec<(String, String)>,
+    /// The last conversation of this folder is being loaded (a new one if it fails).
+    resuming: bool,
+}
+
+/// The last conversation of each folder (and account), so that the panel opens in it again
+/// when the Glove Code opens: `~/.cache/glove/code/agent-sessions.json`.
+fn last_sessions_file() -> PathBuf {
+    crate::core::servers::cache_dir().join("agent-sessions.json")
+}
+
+fn last_session(account: &str, root: &Path) -> Option<String> {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(last_sessions_file()).ok()?).ok()?;
+    v[format!("{account}\n{}", root.display())].as_str().map(String::from)
+}
+
+fn remember_session(account: &str, root: &Path, id: Option<&str>) {
+    let f = last_sessions_file();
+    let mut v: Value = std::fs::read_to_string(&f).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({}));
+    if !v.is_object() {
+        v = json!({});
+    }
+    let key = format!("{account}\n{}", root.display());
+    match id {
+        Some(id) => v[key] = json!(id),
+        None => {
+            v.as_object_mut().map(|m| m.remove(&key));
+        }
+    }
+    let _ = std::fs::create_dir_all(f.parent().unwrap_or(Path::new("/")));
+    let _ = std::fs::write(&f, v.to_string());
 }
 
 /// The assistant on the selection (Ctrl+I): the box over the selection, then the change in
@@ -409,7 +439,18 @@ impl CodeApp {
         };
         match started {
             Ok(mut agent) => {
-                agent.new_session(root, self.mcp_servers());
+                // The conversation of the last time in this folder, when there is one (it comes
+                // back with its history); else a new one.
+                let last = last_session(&self.s.agent_account, root);
+                let resuming = last.is_some();
+                match &last {
+                    Some(id) => {
+                        agent.load_session(id, root, self.mcp_servers());
+                    }
+                    None => {
+                        agent.new_session(root, self.mcp_servers());
+                    }
+                }
                 self.agent.conn = Some(Conn {
                     agent,
                     name,
@@ -429,7 +470,13 @@ impl CodeApp {
                     root: root.to_path_buf(),
                     inline: None,
                     auth: Vec::new(),
+                    resuming,
                 });
+                if resuming {
+                    if let Some(c) = &mut self.agent.conn {
+                        c.busy = true;
+                    }
+                }
             }
             Err(e) => self.agent.error = Some(tr!("Não deu para iniciar o agente: {}", e).to_string()),
         }
@@ -690,6 +737,8 @@ impl CodeApp {
                     return;
                 }
                 c.session = Some(id.clone());
+                c.resuming = false;
+                remember_session(&self.s.agent_account, &c.root, Some(&id));
                 c.modes = modes;
                 c.config = config;
                 // The mode chosen last time, the model and the effort.
@@ -824,6 +873,16 @@ impl CodeApp {
                         self.agent.terms.release(&t);
                         c.agent.respond(&id, json!({}));
                     }
+                }
+            }
+            E::Failed { what, .. } if what == "session/load" && self.agent.conn.as_ref().is_some_and(|c| c.resuming) => {
+                // The conversation of the last time is gone (or the agent does not load): a new
+                // one, with nothing to say.
+                let mcp = self.mcp_servers();
+                if let Some(c) = &mut self.agent.conn {
+                    c.resuming = false;
+                    remember_session(&self.s.agent_account, &c.root, None);
+                    c.agent.new_session(&c.root.clone(), mcp);
                 }
             }
             E::Failed { what, message, auth } => {

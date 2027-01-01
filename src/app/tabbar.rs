@@ -17,6 +17,8 @@ pub enum TabAct {
     PreviewOnly,
     /// The mouse went down on a tab (a drag may start).
     Press(usize),
+    /// A right click on a tab: its menu.
+    Menu(usize),
 }
 
 pub struct TabItem {
@@ -131,6 +133,9 @@ impl TabBar {
             }
             if ui.middle_button(tab) == Some(false) {
                 out = Some(TabAct::Close(i));
+            }
+            if ui.right_clicked(tab) {
+                out = Some(TabAct::Menu(i));
             }
             if hit.hover && !t.tip.is_empty() {
                 ui.tooltip(tab, &t.tip);
