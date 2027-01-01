@@ -312,6 +312,10 @@ pub struct CodeApp {
     tree_menu: Option<(PathBuf, bool, (f32, f32))>,
     /// The tab (its id) whose menu is open, and its group.
     tab_menu: Option<(u64, u32)>,
+    /// Recortar/Copiar in the tree: the item, and true when it is cut (Colar moves it).
+    file_clip: Option<(PathBuf, bool)>,
+    /// The rows of the tree drawn this frame (where a dragged item can be let go).
+    tree_drop: Option<(Rect, Vec<(Rect, PathBuf, bool)>)>,
     activity: Instant,
     /// The two fingers with Ctrl add up here until a point of the font.
     wheel_zoom: f32,
@@ -570,6 +574,50 @@ fn scoped<R>(ui: &mut Ui, key: &str, f: impl FnOnce(&mut Ui) -> R) -> R {
     out.unwrap()
 }
 
+/// Moves a file or a folder; to another disk (where a rename cannot go) by copying it and
+/// removing the original.
+fn move_path(from: &Path, to: &Path) -> std::io::Result<()> {
+    match std::fs::rename(from, to) {
+        Err(e) if e.raw_os_error() == Some(18) => {
+            copy_path(from, to)?;
+            if from.is_dir() {
+                std::fs::remove_dir_all(from)
+            } else {
+                std::fs::remove_file(from)
+            }
+        }
+        r => r,
+    }
+}
+
+/// Copies a file or a folder with all inside it (its dates and modes too).
+fn copy_path(from: &Path, to: &Path) -> std::io::Result<()> {
+    let st = std::process::Command::new("cp").arg("-a").arg("--").arg(from).arg(to).status()?;
+    if st.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(tr!("Não deu para copiar “{}”.", from.display()).to_string()))
+    }
+}
+
+/// A free name in `dir` for a copy of `name`: "app cópia.yaml", "app cópia 2.yaml"…
+fn copy_name(dir: &Path, name: &str, is_dir: bool) -> PathBuf {
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 && !is_dir => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    };
+    let word = tr!("cópia");
+    let mut n = 1;
+    loop {
+        let cand = if n == 1 { format!("{stem} {word}{ext}") } else { format!("{stem} {word} {n}{ext}") };
+        let p = dir.join(&cand);
+        if !p.exists() {
+            return p;
+        }
+        n += 1;
+    }
+}
+
 fn move_to_trash(p: &Path) -> Result<(), String> {
     let base = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
     let t = base.join("Trash");
@@ -586,7 +634,7 @@ fn move_to_trash(p: &Path) -> Result<(), String> {
     let (y, mo, d, h, mi, s, _) = glove_ui::local_time();
     let abs = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     std::fs::write(info.join(format!("{name}.trashinfo")), format!("[Trash Info]\nPath={}\nDeletionDate={y}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}\n", abs.display())).map_err(|e| e.to_string())?;
-    std::fs::rename(p, files.join(&name)).map_err(|e| {
+    move_path(p, &files.join(&name)).map_err(|e| {
         let _ = std::fs::remove_file(info.join(format!("{name}.trashinfo")));
         e.to_string()
     })
@@ -657,6 +705,8 @@ impl CodeApp {
             naming: None,
             tree_menu: None,
             tab_menu: None,
+            file_clip: None,
+            tree_drop: None,
             activity: Instant::now(),
             wheel_zoom: 0.0,
             tree_drag: None,
@@ -2713,6 +2763,7 @@ impl CodeApp {
         let naming_row = self.naming.as_ref().map(|n| (n.dir.clone(), n.old.clone()));
         let mut naming_at: Option<Rect> = None;
         let mut extra = 0.0;
+        let mut drop_rows = Vec::new();
         for (i, row) in rows.iter().enumerate().skip(first).take(count) {
             let y = list.y + i as f32 * ROW_H - self.tree.scroll + extra;
             let rr = Rect::new(list.x, y, list.w, ROW_H);
@@ -2724,6 +2775,7 @@ impl CodeApp {
                 }
             }
             let hit = ui.hit(rr);
+            drop_rows.push((rr, row.path.clone(), row.is_dir));
             let selected = self.tree.selected.as_deref() == Some(row.path.as_path()) || self.tabs.get(self.active).and_then(|t| t.path.as_deref()) == Some(row.path.as_path());
             if selected {
                 ui.c.fill_rect(rr.x, rr.y, rr.w, rr.h, &solid(ch.row_sel));
@@ -2744,8 +2796,9 @@ impl CodeApp {
             if hit.clicked {
                 clicked = Some((row.path.clone(), row.is_dir, hit.double));
             }
-            // A file dragged from here to the editor opens there (or in a new split).
-            if hit.pressed && !row.is_dir && self.tab_drag.is_none() {
+            // A file dragged from here to the editor opens there (or in a new split); a file or
+            // a folder let go on another folder of the tree moves there.
+            if hit.pressed && !row.is_root && self.tab_drag.is_none() {
                 self.tab_drag = Some(TabDrag { tab: 0, file: Some(row.path.clone()), from: u32::MAX, start: ui.pointer(), moving: false });
             }
             if ui.right_clicked(rr) {
@@ -2764,6 +2817,7 @@ impl CodeApp {
                 naming_at = Some(Rect::new(list.x + 28.0, list.y - self.tree.scroll + 1.0 + rows.len() as f32 * ROW_H, list.w - 34.0, ROW_H - 2.0));
             }
         }
+        self.tree_drop = Some((list, drop_rows));
         // Right click on the empty space (or on the header): the project.
         if right.is_none() && (ui.right_clicked(list) || head_menu) {
             if let Some(r) = &self.root {
@@ -2825,10 +2879,17 @@ impl CodeApp {
             }
             items.push(MenuItem::Separator);
             if Some(&p) != self.root.as_ref() {
+                items.push(MenuItem::new("tree.cut", &tr!("Recortar"), ""));
+                items.push(MenuItem::new("tree.copy", &tr!("Copiar"), ""));
+            }
+            items.push(MenuItem::new("tree.paste", &tr!("Colar"), "").enabled(self.file_clip.as_ref().is_some_and(|(f, _)| f.exists())));
+            if Some(&p) != self.root.as_ref() {
+                items.push(MenuItem::new("tree.duplicate", &tr!("Duplicar"), ""));
+                items.push(MenuItem::Separator);
                 items.push(MenuItem::new("tree.rename", &tr!("Renomear…"), ""));
                 items.push(MenuItem::new("tree.trash", &tr!("Mover para a Lixeira"), ""));
-                items.push(MenuItem::Separator);
             }
+            items.push(MenuItem::Separator);
             items.push(MenuItem::new("tree.copy_path", &tr!("Copiar o Caminho"), ""));
             items.push(MenuItem::new("tree.copy_rel", &tr!("Copiar o Caminho Relativo"), ""));
             items.push(MenuItem::Separator);
@@ -3037,6 +3098,7 @@ impl CodeApp {
                 } else {
                     match move_to_trash(&p) {
                         Ok(()) => {
+                            self.say(tr!("“{}” foi para a Lixeira.", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).to_string());
                             for i in (0..self.tabs.len()).rev() {
                                 if self.tabs[i].path.as_ref().is_some_and(|tp| tp.starts_with(&p)) {
                                     self.close_tab_now(i);
@@ -3048,6 +3110,26 @@ impl CodeApp {
                         }
                         Err(e) => self.say(e),
                     }
+                }
+            }
+            "tree.cut" | "tree.copy" => {
+                self.file_clip = Some((p.clone(), id == "tree.cut"));
+                // The path also as text (for a terminal, a message).
+                ui.copy(&p.display().to_string());
+            }
+            "tree.paste" => {
+                if let Some((f, cut)) = self.file_clip.clone() {
+                    if cut {
+                        self.move_into(&f, &dir);
+                        self.file_clip = None;
+                    } else {
+                        self.copy_into(&f, &dir);
+                    }
+                }
+            }
+            "tree.duplicate" => {
+                if let Some(d) = p.parent().map(Path::to_path_buf) {
+                    self.copy_into(&p, &d);
                 }
             }
             "tree.copy_path" => ui.copy(&p.display().to_string()),
@@ -3389,6 +3471,8 @@ impl CodeApp {
                 t.doc.pairs = pairs.to_vec();
             }
             t.doc.tab_out = self.s.tab_out;
+            // Enter in a statement not finished: the indent of continuation, as the Eclipse.
+            t.doc.continuation = matches!(t.lang.id, "java" | "c" | "cpp" | "csharp" | "php");
         }
         // The colors: ask for the new version, at most every 40 ms while typing.
         self.sync_tab(i);
@@ -3602,12 +3686,19 @@ impl CodeApp {
             d.moving = true;
         }
         let Some(d) = self.tab_drag.as_ref() else { return };
-        let target = if d.moving { self.drop_at(p, d) } else { None };
+        let into = if d.moving { d.file.as_ref().and_then(|f| self.tree_target(p, f)) } else { None };
+        let target = if d.moving && into.is_none() { self.drop_at(p, d) } else { None };
         if ui.mouse_down() {
             if !d.moving {
                 return;
             }
             ui.redraw = true;
+            // Over the tree: the folder it goes into, marked.
+            if let (Some((dir, _)), Some((_, rows))) = (&into, &self.tree_drop) {
+                if let Some((rr, _, _)) = rows.iter().find(|(_, rp, _)| rp == dir) {
+                    ui.c.fill(rrect(rr.x + 2.0, rr.y, rr.w - 4.0, rr.h, 4.0), &solid(glove_ui::paint::draw::with_alpha(ch.accent, 0.22)));
+                }
+            }
             let fill = glove_ui::paint::draw::with_alpha(ch.accent, 0.16);
             match target {
                 Some(DropAt::Strip(gid, at)) => {
@@ -3653,7 +3744,12 @@ impl CodeApp {
             return;
         }
         let mut d = self.tab_drag.take().unwrap();
-        if !d.moving || target.is_none() {
+        if let (true, Some((dir, _)), Some(f)) = (d.moving, &into, d.file.clone()) {
+            self.move_into(&f, dir);
+            ui.redraw = true;
+            return;
+        }
+        if !d.moving || target.is_none() || d.file.as_ref().is_some_and(|f| f.is_dir()) {
             return;
         }
         // A file of the tree: opened first (or its tab found), then put where it was let go.
@@ -3687,6 +3783,74 @@ impl CodeApp {
         }
         self.session_dirty = true;
         ui.redraw = true;
+    }
+
+    /// The folder of the tree under the pointer for a dragged item (a file row: its folder; the
+    /// empty space: the project), when it can go there (not where it is, nor into itself).
+    fn tree_target(&self, p: (f32, f32), item: &Path) -> Option<(PathBuf, ())> {
+        let (list, rows) = self.tree_drop.as_ref()?;
+        if !list.contains(p) {
+            return None;
+        }
+        let dir = match rows.iter().find(|(r, _, _)| r.contains(p)) {
+            Some((_, rp, true)) => rp.clone(),
+            Some((_, rp, false)) => rp.parent()?.to_path_buf(),
+            None => self.roots.iter().find(|r| item.starts_with(r)).cloned().or_else(|| self.root.clone())?,
+        };
+        if item.parent() == Some(dir.as_path()) || dir.starts_with(item) {
+            return None;
+        }
+        Some((dir, ()))
+    }
+
+    /// Moves a file or a folder of the tree into `dir` (the drag, Recortar + Colar): the
+    /// servers hear it and its open tabs follow it.
+    fn move_into(&mut self, item: &Path, dir: &Path) {
+        let Some(name) = item.file_name() else { return };
+        let target = dir.join(name);
+        if target.exists() {
+            self.say(tr!("Já existe “{}” em {}.", name.to_string_lossy(), dir.display()).to_string());
+            return;
+        }
+        if self.tabs.iter().any(|t| t.path.as_ref().is_some_and(|tp| tp.starts_with(item)) && t.doc.modified()) {
+            self.say(tr!("Salve antes os arquivos com alterações.").to_string());
+            return;
+        }
+        self.will_rename(item, &target);
+        match move_path(item, &target) {
+            Ok(()) => {
+                self.did_rename(item, &target);
+                if let Some(p) = item.parent() {
+                    self.tree.refresh(p);
+                }
+                if !self.tree.rows.iter().any(|r| r.path == dir && r.expanded) && !self.roots.iter().any(|r| r == dir) {
+                    self.tree.toggle(dir);
+                }
+                self.tree.refresh(dir);
+                self.tree.selected = Some(target);
+                self.session_dirty = true;
+                self.update_watch();
+            }
+            Err(e) => self.say(e.to_string()),
+        }
+    }
+
+    /// Copies a file or a folder of the tree into `dir` (Colar after Copiar, Duplicar): with a
+    /// free name when the same is there.
+    fn copy_into(&mut self, item: &Path, dir: &Path) {
+        let Some(name) = item.file_name().map(|n| n.to_string_lossy().into_owned()) else { return };
+        let mut target = dir.join(&name);
+        if target.exists() {
+            target = copy_name(dir, &name, item.is_dir());
+        }
+        match copy_path(item, &target) {
+            Ok(()) => {
+                self.tree.refresh(dir);
+                self.tree.selected = Some(target);
+                self.update_watch();
+            }
+            Err(e) => self.say(e.to_string()),
+        }
     }
 
     /// `self.tabs` in the order of the groups and their strips (the session keeps it).

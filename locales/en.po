@@ -1828,3 +1828,21 @@ msgstr "Split Up"
 
 msgid "{} abas com mudanças não salvas ficaram abertas."
 msgstr "{} tabs with unsaved changes stayed open."
+
+msgid "Duplicar"
+msgstr "Duplicate"
+
+msgid "cópia"
+msgstr "copy"
+
+msgid "Não deu para copiar “{}”."
+msgstr "Could not copy “{}”."
+
+msgid "Já existe “{}” em {}."
+msgstr "“{}” already exists in {}."
+
+msgid "Salve antes os arquivos com alterações."
+msgstr "Save the changed files first."
+
+msgid "“{}” foi para a Lixeira."
+msgstr "“{}” went to the Trash."
