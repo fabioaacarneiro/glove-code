@@ -195,6 +195,9 @@ pub(super) struct AgentPanel {
     phantom_ver: HashMap<u64, (u64, u64)>,
     width: f32,
     drag: Option<(f32, f32)>,
+    /// The height the box of the message was pulled to, and the pull going on.
+    input_h: f32,
+    input_drag: Option<(f32, f32)>,
     /// The socket of the MCP server of the editor, and its connections.
     mcp: Option<std::os::unix::net::UnixListener>,
     mcp_conns: Vec<(std::os::unix::net::UnixStream, Vec<u8>)>,
@@ -231,6 +234,8 @@ impl AgentPanel {
             phantom_ver: HashMap::new(),
             width: 420.0,
             drag: None,
+            input_h: 0.0,
+            input_drag: None,
             mcp: None,
             mcp_conns: Vec::new(),
             files_cache: None,
@@ -1254,8 +1259,25 @@ impl CodeApp {
         let bar = Rect::new(r.x, r.y + HEAD_H, r.w, BAR_H);
         self.agent_bar(ui, bar, ch);
         // The box at the bottom, the changes over it, the conversation in the rest.
-        let input_lines = self.agent.input.lines().clamp(2, 8) as f32;
-        let input_h = input_lines * (PX * 1.45).round() + 16.0 + 30.0;
+        // Four lines at least, it grows with the text, and the top edge pulls it higher.
+        let input_lines = self.agent.input.lines().clamp(4, 12) as f32;
+        let most = (r.h - HEAD_H - BAR_H - 80.0).max(120.0);
+        let input_h = (input_lines * (PX * 1.45).round() + 16.0 + 30.0).max(self.agent.input_h).min(most);
+        let grip = Rect::new(r.x, r.y + r.h - input_h - 3.0, r.w, 6.0);
+        let hit = ui.hit(grip);
+        if hit.hover || self.agent.input_drag.is_some() {
+            ui.set_cursor(glove_ui::Cursor::RowResize);
+        }
+        if hit.pressed {
+            self.agent.input_drag = Some((ui.pointer().1, input_h));
+        }
+        if let Some((y0, h0)) = self.agent.input_drag {
+            if ui.mouse_down() {
+                self.agent.input_h = (h0 - (ui.pointer().1 - y0)).clamp(0.0, most);
+            } else {
+                self.agent.input_drag = None;
+            }
+        }
         let changes = self.agent.log.files.len();
         let changes_h = if changes == 0 { 0.0 } else { 30.0 + 22.0 * changes.min(5) as f32 };
         let conv = Rect::new(r.x, bar.y + BAR_H, r.w, (r.h - HEAD_H - BAR_H - input_h - changes_h).max(40.0));

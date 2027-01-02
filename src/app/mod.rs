@@ -391,38 +391,6 @@ fn mtime(p: &Path) -> Option<SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
 
-/// Guesses the indent of a file: tabs, or spaces and how many.
-fn detect_indent(text: &str) -> Option<(bool, usize)> {
-    let (mut tabs, mut spaces) = (0, 0);
-    let mut widths: HashMap<usize, usize> = HashMap::new();
-    let mut prev = 0usize;
-    for line in text.lines().take(2000) {
-        if line.trim().is_empty() {
-            continue;
-        }
-        if line.starts_with('\t') {
-            tabs += 1;
-            continue;
-        }
-        let n = line.chars().take_while(|c| *c == ' ').count();
-        if n > 0 {
-            spaces += 1;
-        }
-        if n > prev && n - prev <= 8 {
-            *widths.entry(n - prev).or_default() += 1;
-        }
-        prev = n;
-    }
-    if tabs == 0 && spaces == 0 {
-        return None;
-    }
-    if tabs > spaces {
-        return Some((true, 0));
-    }
-    let w = widths.into_iter().max_by_key(|(w, n)| (*n, *w)).map(|(w, _)| w).unwrap_or(4);
-    Some((false, w.clamp(2, 8)))
-}
-
 /// The colors and the find places of each line.
 struct Deco<'a> {
     spans: &'a LineSpans,
@@ -973,12 +941,6 @@ impl CodeApp {
         doc.tab_size = ls.tab_size;
         doc.soft_tabs = !ls.hard_tabs;
         doc.paste_reindent = ls.auto_indent_on_paste;
-        if let Some((hard, w)) = detect_indent(&text) {
-            doc.soft_tabs = !hard;
-            if !hard {
-                doc.tab_size = w;
-            }
-        }
         // An untouched new tab gives way to the file.
         if self.tabs.len() == 1 && self.tabs[0].path.is_none() && !self.tabs[0].doc.modified() && self.tabs[0].doc.is_empty() {
             self.tabs.clear();
@@ -1180,14 +1142,12 @@ impl CodeApp {
         self.s = s;
     }
 
-    /// The open tabs that follow the settings (not the file's own indent) take the new ones.
+    /// Every open tab takes the indent of the settings.
     fn reindent_tabs(&mut self, s: &Settings) {
         for t in &mut self.tabs {
-            let (old, new) = (self.s.for_lang(t.lang.name, t.lang.id), s.for_lang(t.lang.name, t.lang.id));
-            if t.doc.tab_size == old.tab_size && t.doc.soft_tabs == !old.hard_tabs {
-                t.doc.tab_size = new.tab_size;
-                t.doc.soft_tabs = !new.hard_tabs;
-            }
+            let new = s.for_lang(t.lang.name, t.lang.id);
+            t.doc.tab_size = new.tab_size;
+            t.doc.soft_tabs = !new.hard_tabs;
         }
     }
 
@@ -1776,10 +1736,8 @@ impl CodeApp {
             "edit.outdent" if has_tab => self.tabs[self.active].doc.indent_lines(false),
             "edit.next_match" if has_tab => self.select_next_match(false),
             "edit.all_matches" if has_tab => self.select_next_match(true),
-            "edit.indentation" if has_tab => {
-                let d = &mut self.tabs[self.active].doc;
-                d.soft_tabs = !d.soft_tabs;
-            }
+            // The indent is one setting for every file: the Preferences.
+            "edit.indentation" => self.open_settings_window(ui),
             "edit.line_endings" if has_tab => {
                 let t = &mut self.tabs[self.active];
                 t.crlf = !t.crlf;

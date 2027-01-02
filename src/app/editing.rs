@@ -348,14 +348,7 @@ impl CodeApp {
         let Some(t) = self.tabs.get_mut(i) else { return };
         let Some(p) = t.path.clone() else { return };
         let ec = editorconfig::for_file(&p);
-        if let Some(soft) = ec.soft_tabs {
-            t.doc.soft_tabs = soft;
-        }
-        if let Some(n) = ec.size() {
-            t.doc.tab_size = n;
-        } else if let Some(n) = ec.tab_width.filter(|n| *n > 0 && *n <= 16) {
-            t.doc.tab_size = n;
-        }
+        // The indent is not taken: it is one setting, the gcode's.
         if t.doc.is_empty() {
             if let Some(crlf) = ec.crlf {
                 t.crlf = crlf;
