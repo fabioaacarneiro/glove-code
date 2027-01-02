@@ -87,6 +87,43 @@ fn guess_language(code: &str) -> Option<&'static crate::core::lang::Language> {
 }
 
 /// A line cut in its colored parts (the spans are in chars, in order).
+/// A code line in rows of `cols` chars at most: (indent in chars, parts). The rows after the
+/// first start at the line's own indent (and break at a space when there is one).
+fn wrap_parts(parts: Vec<(String, Option<HKind>)>, cols: usize) -> Vec<(usize, Vec<(String, Option<HKind>)>)> {
+    let chars: Vec<(char, Option<HKind>)> = parts.iter().flat_map(|(t, k)| t.chars().map(move |c| (c, *k))).collect();
+    if chars.len() <= cols {
+        return vec![(0, parts)];
+    }
+    let lead = chars.iter().take_while(|c| c.0 == ' ').count().min(cols / 2);
+    let mut out = Vec::new();
+    let mut at = 0;
+    let mut indent = 0;
+    while at < chars.len() {
+        let room = cols - indent;
+        let mut end = (at + room).min(chars.len());
+        if end < chars.len() {
+            if let Some(sp) = (at + 1..end).rev().find(|&i| chars[i].0 == ' ') {
+                end = sp + 1;
+            }
+        }
+        let mut row: Vec<(String, Option<HKind>)> = Vec::new();
+        for &(c, k) in &chars[at..end] {
+            match row.last_mut() {
+                Some((t, lk)) if *lk == k => t.push(c),
+                _ => row.push((c.to_string(), k)),
+            }
+        }
+        out.push((indent, row));
+        at = end;
+        // The continuation: the indent of the line, without the spaces it broke at.
+        while at < chars.len() && chars[at].0 == ' ' {
+            at += 1;
+        }
+        indent = lead;
+    }
+    out
+}
+
 fn colored_parts(line: &str, spans: &[(usize, usize, HKind)]) -> Vec<(String, Option<HKind>)> {
     let chars: Vec<char> = line.chars().collect();
     let mut out = Vec::new();
@@ -618,13 +655,20 @@ impl Preview {
                     let text = c.replace('\t', "    ");
                     // The colors of the editor for the language of the fence.
                     let spans = code_language(lang).or_else(|| if lang.is_empty() { guess_language(&text) } else { None }).map(|l| crate::core::colorizer::line_spans(&text, l)).unwrap_or_default();
-                    let lines: Vec<&str> = text.lines().collect();
-                    let bx = Rect::new(pad, top, maxw, lines.len() as f32 * lh(px) + 16.0);
+                    // A line longer than the box breaks inside it (it does not run under the
+                    // scroll bar), the rest under its own indent.
+                    let cw = mono.measure("n", px * 0.92, false).max(1.0);
+                    let cols = (((maxw - 20.0) / cw).floor() as usize).max(8);
+                    let mut rows = Vec::new();
+                    for (i, l) in text.lines().enumerate() {
+                        rows.extend(wrap_parts(colored_parts(l, spans.get(i).map(Vec::as_slice).unwrap_or(&[])), cols));
+                    }
+                    let bx = Rect::new(pad, top, maxw, rows.len() as f32 * lh(px) + 16.0);
                     items.push(Item::Rect(bx, 0));
                     boxes.push((bx, c.clone()));
                     y += 8.0;
-                    for (i, l) in lines.iter().enumerate() {
-                        items.push(Item::Code(pad + 10.0, y, px, colored_parts(l, spans.get(i).map(Vec::as_slice).unwrap_or(&[]))));
+                    for (indent, parts) in rows {
+                        items.push(Item::Code(pad + 10.0 + indent as f32 * cw, y, px, parts));
                         y += lh(px);
                     }
                     y += 8.0 + base_px * 0.5;
@@ -1350,6 +1394,16 @@ fn rasterize_svg(data: &[u8], px: u32) -> Option<Pixmap> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_code_line_breaks_in_the_box_under_its_indent() {
+        let rows = wrap_parts(vec![("    return repo.findById(id).orElseThrow();".to_string(), None)], 20);
+        assert!(rows.len() > 1);
+        assert!(rows.iter().all(|(i, p)| i + p.iter().map(|x| x.0.chars().count()).sum::<usize>() <= 20));
+        assert_eq!(rows[1].0, 4);
+        let all: String = rows.iter().flat_map(|r| r.1.iter().map(|x| x.0.clone())).collect::<Vec<_>>().join("");
+        assert_eq!(all.replace(' ', ""), "returnrepo.findById(id).orElseThrow();");
+    }
 
     #[test]
     fn two_clicks_take_the_word_and_three_the_line() {
