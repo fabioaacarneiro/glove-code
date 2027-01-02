@@ -314,6 +314,9 @@ pub struct CodeApp {
     tab_menu: Option<(u64, u32)>,
     /// Recortar/Copiar in the tree: the item, and true when it is cut (Colar moves it).
     file_clip: Option<(PathBuf, bool)>,
+    /// Colar asked the clipboard for files copied in another app (the Files): the folder
+    /// they go into when they arrive.
+    paste_into: Option<PathBuf>,
     /// The rows of the tree drawn this frame (where a dragged item can be let go).
     tree_drop: Option<(Rect, Vec<(Rect, PathBuf, bool)>)>,
     activity: Instant,
@@ -674,6 +677,7 @@ impl CodeApp {
             tree_menu: None,
             tab_menu: None,
             file_clip: None,
+            paste_into: None,
             tree_drop: None,
             activity: Instant::now(),
             wheel_zoom: 0.0,
@@ -2809,6 +2813,8 @@ impl CodeApp {
                 items.push(MenuItem::new("proj.new_class", &tr!("Novo Arquivo Java…"), ""));
             }
             items.push(MenuItem::Separator);
+            items.push(MenuItem::new("tree.paste", &tr!("Colar"), ""));
+            items.push(MenuItem::Separator);
             items.push(MenuItem::new("proj.run", &tr!("Executar"), ""));
             items.push(MenuItem::new("proj.test", &tr!("Testar"), ""));
             items.push(MenuItem::Separator);
@@ -2840,7 +2846,8 @@ impl CodeApp {
                 items.push(MenuItem::new("tree.cut", &tr!("Recortar"), ""));
                 items.push(MenuItem::new("tree.copy", &tr!("Copiar"), ""));
             }
-            items.push(MenuItem::new("tree.paste", &tr!("Colar"), "").enabled(self.file_clip.as_ref().is_some_and(|(f, _)| f.exists())));
+            // Always there: what was copied in another app (the Files) is asked for on Colar.
+            items.push(MenuItem::new("tree.paste", &tr!("Colar"), ""));
             if Some(&p) != self.root.as_ref() {
                 items.push(MenuItem::new("tree.duplicate", &tr!("Duplicar"), ""));
                 items.push(MenuItem::Separator);
@@ -3072,11 +3079,11 @@ impl CodeApp {
             }
             "tree.cut" | "tree.copy" => {
                 self.file_clip = Some((p.clone(), id == "tree.cut"));
-                // The path also as text (for a terminal, a message).
-                ui.copy(&p.display().to_string());
+                // The file itself on the clipboard (the Files pastes it; as text, its path).
+                ui.copy_files(std::slice::from_ref(&p), id == "tree.cut");
             }
-            "tree.paste" => {
-                if let Some((f, cut)) = self.file_clip.clone() {
+            "tree.paste" => match self.file_clip.clone().filter(|(f, _)| glove_ui::clipfiles::ours() && f.exists()) {
+                Some((f, cut)) => {
                     if cut {
                         self.move_into(&f, &dir);
                         self.file_clip = None;
@@ -3084,7 +3091,12 @@ impl CodeApp {
                         self.copy_into(&f, &dir);
                     }
                 }
-            }
+                // Copied after it in another app: asked for, it arrives in a next frame.
+                None => {
+                    ui.request_paste_files();
+                    self.paste_into = Some(dir.clone());
+                }
+            },
             "tree.duplicate" => {
                 if let Some(d) = p.parent().map(Path::to_path_buf) {
                     self.copy_into(&p, &d);
@@ -3761,6 +3773,58 @@ impl CodeApp {
         Some((dir, ()))
     }
 
+    /// Files from another app: pasted (Colar after Copiar in the Files) or dropped on the
+    /// window. Into the tree they are copied (into the folder under the mouse, or the
+    /// project); dropped on the rest of the window, the files open.
+    fn files_from_outside(&mut self, ui: &mut Ui) {
+        // Dropped here: copied, never moved (the Files keeps its file).
+        ui.drop_as_copy();
+        if self.paste_into.is_some()
+            && let Some(t) = ui.take_paste()
+            && let Some(dir) = self.paste_into.take()
+        {
+            let srcs: Vec<PathBuf> = glove_ui::clipfiles::parse(&t).into_iter().filter(|p| p.symlink_metadata().is_ok()).collect();
+            if srcs.is_empty() {
+                self.say(tr!("Nada para colar: copie um arquivo ou uma pasta antes.").to_string());
+            }
+            for f in srcs {
+                self.copy_into(&f, &dir);
+            }
+            ui.redraw = true;
+        }
+        let Some((paths, at)) = ui.take_drop() else { return };
+        match self.drop_dir_at(at) {
+            Some(dir) => {
+                for f in paths {
+                    // Already there (dropped back on its own folder): nothing to do.
+                    if f.parent() != Some(dir.as_path()) && !dir.starts_with(&f) {
+                        self.copy_into(&f, &dir);
+                    }
+                }
+            }
+            None => {
+                for f in paths.iter().filter(|f| f.is_file()) {
+                    self.open_file(f, None);
+                }
+            }
+        }
+        ui.redraw = true;
+    }
+
+    /// The folder of the tree under the point (the one of a file row is its folder; below
+    /// the rows, the project). None outside the tree.
+    fn drop_dir_at(&self, p: (f32, f32)) -> Option<PathBuf> {
+        let (list, rows) = self.tree_drop.as_ref().filter(|_| self.side_visible && self.side == Side::Files)?;
+        if !list.contains(p) {
+            return None;
+        }
+        match rows.iter().find(|(r, _, _)| r.contains(p)) {
+            Some((_, rp, true)) => Some(rp.clone()),
+            Some((_, rp, false)) => rp.parent().map(Path::to_path_buf),
+            None => self.root.clone().or_else(|| self.roots.first().cloned()),
+        }
+    }
+
     /// Moves a file or a folder of the tree into `dir` (the drag, Recortar + Colar): the
     /// servers hear it and its open tabs follow it.
     fn move_into(&mut self, item: &Path, dir: &Path) {
@@ -4293,6 +4357,7 @@ impl CodeApp {
                 ui.watch_fd(w.fd());
             }
         }
+        self.files_from_outside(ui);
         // Colors that arrived.
         self.apply_shade();
         if self.docs.poll() {
